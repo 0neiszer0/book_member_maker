@@ -526,7 +526,10 @@ class Wave18aInlineEditorTests(PublicArchiveAndPreSeminarTests):
 
     def test_source_endpoint_permissions_and_payload(self):
         url = "/api/admin/pre-seminar/source/" + self.SLUG
-        self.assertIn(self.client.get(url).status_code, (302, 401))
+        denied = self.client.get(url)
+        self.assertEqual(denied.status_code, 302)
+        self.assertEqual(denied.headers["Location"], "/login?next=" + url)
+        self.assertEqual(denied.headers["Cache-Control"], "private, no-store")
         self.login("member")
         self.assertIn(self.client.get(url).status_code, (302, 403))
         self.login("admin")

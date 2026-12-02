@@ -429,7 +429,12 @@ app.jinja_env.filters['datetime'] = format_datetime_filter
 
 
 # 로그인 여부 및 역할 확인을 위한 데코레이터 (문지기 함수)
-def _access_denied(message, status=403):
+def _access_denied(message, status=403, *, redirect_to_login=False):
+    if redirect_to_login and status == 401 and request.method in ('GET', 'HEAD'):
+        target = safe_internal_next_url(request.full_path.rstrip('?'))
+        response = redirect(url_for('login', next=target))
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
     if request.path.startswith("/api/"):
         return jsonify({"error": message}), status
     flash(message, "warning" if status == 401 else "danger")
@@ -439,12 +444,12 @@ def _access_denied(message, status=403):
     return redirect(url_for(target))
 
 
-def login_required(role="ANY"):
+def login_required(role="ANY", *, redirect_to_login=False):
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
             if "user_role" not in session:
-                return _access_denied("로그인이 필요합니다.", 401)
+                return _access_denied("로그인이 필요합니다.", 401, redirect_to_login=redirect_to_login)
 
             user_role = session["user_role"]
             if session.get("user_id"):
@@ -459,7 +464,7 @@ def login_required(role="ANY"):
 
                 if not rows or not session_login_current(rows[0], session):
                     session.clear()
-                    return _access_denied("로그인이 필요합니다.", 401)
+                    return _access_denied("로그인이 필요합니다.", 401, redirect_to_login=redirect_to_login)
 
                 member = rows[0]
                 g.operation_member = dict(member, id=user_id)
@@ -493,7 +498,7 @@ def login_required(role="ANY"):
                 session.permanent = session.get('remember_login', True)
             else:
                 session.clear()
-                return _access_denied("로그인이 필요합니다.", 401)
+                return _access_denied("로그인이 필요합니다.", 401, redirect_to_login=redirect_to_login)
             if role not in ('ANY', 'admin') and user_role != role:
                 return _access_denied("이 페이지에 접근할 권한이 없습니다.", 403)
 

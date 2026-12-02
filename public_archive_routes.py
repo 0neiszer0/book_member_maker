@@ -744,7 +744,7 @@ def init_public_archive_routes(app, login_required, get_db=None):
         return next((b for b in _load_json_snapshot(PRE_SEMINAR_PATH).get("books", []) if b.get("slug") == slug), None)
 
     @app.get("/api/admin/pre-seminar/source/<slug>")
-    @login_required(role="admin")
+    @login_required(role="admin", redirect_to_login=True)
     def admin_pre_seminar_source(slug: str):
         material = None
         if get_db is not None:
