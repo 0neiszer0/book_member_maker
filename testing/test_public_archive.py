@@ -446,8 +446,13 @@ class Wave13PreSeminarReaderTests(PublicArchiveAndPreSeminarTests):
         self.assertIn("전체 (16권)", html)
         self.assertNotIn("(1권)", html)
         self.assertNotIn("· 2026-11-26</small>", html)
-        self.assertIn("2026-2학기 · 2026-11-26</p>", html)
-        self.assertNotIn("2026-11-26 · </p>", html)
+        # Wave 19: the old "학기 · 날짜" eyebrow line became a borderless Notion properties list (only non-empty rows)
+        self.assertRegex(html, r'<div class="pre-prop" data-k="semester_label"><dt><svg[^>]*>.*?</svg>학기</dt><dd>2026-2학기</dd></div>')
+        self.assertRegex(html, r'<div class="pre-prop" data-k="seminar_date"><dt><svg[^>]*>.*?</svg>세미나 날짜</dt><dd>2026-11-26</dd></div>')
+        self.assertNotIn('data-k="author"', html)
+        self.assertNotIn('data-k="edition_note"', html)
+        self.assertNotIn("pre-eyebrow", html)
+        self.assertNotIn('class="pre-detail pre-staff"', html)
         self.assertIn('<details class="pre-toggle"', html)
         self.assertIn('id="pre-toggle-all"', html)
         self.assertIn('id="pre-catalog"', html)
@@ -602,6 +607,11 @@ class Wave18aInlineEditorTests(PublicArchiveAndPreSeminarTests):
             self.assertIn('data-editor-js="/static/pre_seminar_editor.js', html)
             self.assertNotRegex(html, r'<script[^>]+src="[^"]*pre_seminar_(editor|md)')
             self.assertNotRegex(html, r'<link[^>]+pre_seminar_editor')
+            # staff-only click-to-edit affordance + idle prefetch live in the inline script, never as tags
+            self.assertIn('class="pre-detail pre-staff"', html)
+            self.assertIn("requestIdleCallback", html)
+            self.assertNotIn('rel="prefetch"', html)
+            self.assertNotIn('rel="preload"', html)
         self.assertIn("promote=" + self.SLUG, self.client.get("/pre-seminar/" + self.SLUG).get_data(as_text=True))
 
     def test_admin_promote_prefill(self):

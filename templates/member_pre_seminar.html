@@ -46,56 +46,62 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
 .pre-book-link[aria-current="page"]{background:#fff5f5;border-color:#f0b7ba;color:#a80b12}
 .pre-book-link small{display:block;font-size:12px;color:#56616a;font-weight:400;margin-top:2px;font-variant-numeric:tabular-nums}
 .pre-filter-empty{margin:4px 0 0;font-size:13px;color:#56616a}
-.pre-detail{min-width:0;border:1px solid #d8dcdf;border-radius:6px;background:#fff;padding:22px 26px 26px}
-.pre-detail-head{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #d8dcdf}
-.pre-eyebrow{font-size:12.5px;font-weight:700;color:#a80b12;margin:0 0 4px;font-variant-numeric:tabular-nums}
-.pre-shell .pre-title{margin:0 0 4px;font-size:24px;line-height:1.35;color:#2d3b45;font-weight:700;overflow-wrap:anywhere}
-.pre-edition{font-size:14px;color:#56616a;margin:4px 0 0}
-.pre-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.pre-readbar{display:flex;align-items:center;gap:10px;margin:0 0 16px}
+.pre-detail{min-width:0;border:1px solid #e3e6e8;border-radius:6px;background:#fff;padding:32px 48px 56px}
+.pre-detail>#pre-read,.pre-detail>.pse-inline,.pre-detail>.pre-login-cta,.pre-detail>.pre-pager{max-width:780px;margin-left:auto;margin-right:auto}
+.pre-detail-head{padding-bottom:16px;margin-bottom:12px;border-bottom:1px solid #ebebea}
+.pre-shell .pre-title{margin:0 0 14px;font-size:32px;line-height:1.25;letter-spacing:-.025em;color:#2d3b45;font-weight:700;overflow-wrap:anywhere;text-wrap:balance}
+.pre-props{display:flex;flex-direction:column;gap:2px;margin:0;padding:0}
+.pre-prop{display:grid;grid-template-columns:108px minmax(0,1fr);align-items:start;min-height:32px}
+.pre-prop dt{display:flex;align-items:center;gap:6px;min-height:32px;font-size:13px;font-weight:500;color:#626e77;white-space:nowrap}
+.pre-prop dt svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.pre-prop dd{display:flex;align-items:center;min-height:32px;margin:0;font-size:14.5px;line-height:1.5;color:#2d3b45;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.pre-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pre-readbar{display:flex;align-items:center;gap:10px;margin:0 0 14px}
 .pre-jump{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 0}
 .pre-jump::-webkit-scrollbar{display:none}
-.pre-jump-pill{display:inline-flex;align-items:center;flex:none;min-height:32px;padding:4px 12px;border:1px solid #d8dcdf;border-radius:999px;background:#f5f7f8;color:#2d3b45;font-size:13px;font-weight:600;text-decoration:none}
-.pre-jump-pill:hover{background:#eef0f2;text-decoration:none}
-.pre-toggle-all{flex:none;min-height:36px;padding:6px 12px;border:1px solid #c7cdd1;border-radius:6px;background:#fff;color:#2d3b45;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
-.pre-toggle-all:hover{background:#f5f7f8}
-.pre-toggle-all[aria-pressed="true"]{color:#a80b12;border-color:#f0b7ba}
+.pre-jump-pill{display:inline-flex;align-items:center;flex:none;min-height:32px;padding:4px 12px;border:0;border-radius:999px;background:#f3f4f5;color:#2d3b45;font-size:13px;font-weight:600;text-decoration:none}
+.pre-jump-pill:hover{background:#e9ecef;text-decoration:none}
+.pre-toggle-all{flex:none;min-height:36px;padding:6px 12px;border:0;border-radius:5px;background:transparent;color:#56616a;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.pre-toggle-all:hover{background:#f3f4f5;color:#2d3b45}
+.pre-toggle-all[aria-pressed="true"]{color:#a80b12}
 .pre-jump-pill:focus-visible,.pre-toggle-all:focus-visible,.pre-toggle>summary:focus-visible,.pre-catalog>summary:focus-visible,.pre-book-link:focus-visible{outline:2px solid #d20f17;outline-offset:2px}
-.pre-group{margin:26px 0 0}
-.pre-group:first-child{margin-top:0}
-.pre-shell .pre-group-title{font-size:18px;font-weight:700;color:#2d3b45;line-height:1.4;margin:0 0 10px;padding-bottom:7px;border-bottom:1px solid #e3e6e8;scroll-margin-top:16px}
-.pre-group>.pre-toggle:first-of-type{margin-top:0}
-.pre-body>.pre-toggle-major{margin-top:12px}
-.pre-body>.pre-toggle-major:first-child{margin-top:0}
-.pre-toggle{border:1px solid #d8dcdf;border-radius:6px;background:#fff;margin:0 0 8px;scroll-margin-top:16px}
-.pre-toggle>summary{list-style:none;display:flex;align-items:flex-start;gap:10px;min-height:44px;box-sizing:border-box;padding:11px 14px;cursor:pointer;font-size:15px;font-weight:600;color:#2d3b45;line-height:1.45;border-radius:6px}
+.pre-group{margin:0}
+.pre-shell .pre-group-title{margin:30px 0 8px;padding-bottom:8px;border-bottom:1px solid #ebebea;font-size:22px;font-weight:700;line-height:1.35;letter-spacing:-.01em;color:#2d3b45;scroll-margin-top:16px;overflow-wrap:anywhere}
+.pre-body>.pre-group:first-child>.pre-group-title{margin-top:0}
+.pre-body>.pre-toggle-major{margin-top:4px}
+.pre-toggle{margin:0 0 2px;scroll-margin-top:16px}
+.pre-toggle>summary{list-style:none;display:flex;align-items:flex-start;gap:2px;min-height:36px;box-sizing:border-box;padding:5px 8px 5px 4px;border-radius:5px;cursor:pointer;font-size:16px;font-weight:600;line-height:26px;color:#2d3b45}
 .pre-toggle>summary::-webkit-details-marker{display:none}
-.pre-toggle>summary:hover{background:#f8f9fa}
-.pre-chevron{flex:none;width:0;height:0;margin-top:6px;border-style:solid;border-width:5px 0 5px 7px;border-color:transparent transparent transparent #56616a;transition:transform .15s ease}
-.pre-toggle[open]>summary{background:#f8f9fa;border-bottom:1px solid #eef0f2;border-radius:6px 6px 0 0}
-.pre-toggle[open]>summary>.pre-chevron{transform:rotate(90deg);border-left-color:#d20f17}
+.pre-toggle>summary:hover{background:#f3f4f5}
+.pre-chevron{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:26px;transition:transform .12s ease}
+.pre-chevron::before{content:'';width:0;height:0;border-style:solid;border-width:4.5px 0 4.5px 7px;border-color:transparent transparent transparent #626e77}
+.pre-toggle[open]>summary>.pre-chevron{transform:rotate(90deg)}
 .pre-toggle-title{min-width:0;overflow-wrap:anywhere}
-.pre-toggle-major>summary{font-size:16px;font-weight:700}
-.pre-toggle-body{padding:14px 16px 16px}
-.pre-toggle-body>.pre-toggle:last-child{margin-bottom:0}
-.pre-toggle-sub{background:#fbfcfd;border-color:#e3e6e8}
-.pre-toggle-sub>summary{font-size:14.5px;font-weight:600}
-.pre-toggle-sub>summary:hover,.pre-toggle-sub[open]>summary{background:#f5f7f8}
-.pre-p{max-width:72ch;font-size:15px;line-height:1.78;color:#2d3b45;margin:0 0 10px;overflow-wrap:anywhere}
-.pre-ul{max-width:72ch;margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.75;color:#2d3b45;overflow-wrap:anywhere}
-.pre-ul li+li{margin-top:6px}
-.pre-quote{max-width:72ch;margin:10px 0 12px;padding:10px 14px;border:1px solid #d8dcdf;border-radius:6px;background:#f5f7f8;font-size:14.5px;line-height:1.7;color:#2d3b45;overflow-wrap:anywhere}
-.pre-toggle-body>:last-child,.pre-group>.pre-p:last-child{margin-bottom:0}
-.pre-table-wrap{overflow-x:auto;margin:10px 0 14px;-webkit-overflow-scrolling:touch}
+.pre-toggle-major>summary{font-size:17px;font-weight:700}
+.pre-toggle-sub>summary{font-size:15px;color:#37434d}
+.pre-toggle-body{margin-left:11px;padding:2px 0 6px 24px;border-left:1px solid #e9ecef}
+.pre-toggle-body>:last-child{margin-bottom:0}
+.pre-p{font-size:15.5px;line-height:1.72;color:#2d3b45;overflow-wrap:anywhere}
+.pre-shell .pre-p{margin:0 0 6px}
+.pre-ul{margin:0 0 6px;padding-left:24px;font-size:15.5px;line-height:1.72;color:#2d3b45;overflow-wrap:anywhere}
+.pre-ul li+li{margin-top:2px}
+.pre-quote{margin:8px 0;padding:2px 0 2px 16px;border:0;border-left:3px solid #2d3b45;border-radius:0;background:transparent;font-size:15.5px;line-height:1.72;color:#2d3b45;overflow-wrap:anywhere}
+.pre-shell .pre-group>.pre-p:last-child,.pre-shell .pre-toggle-body>.pre-p:last-child{margin-bottom:0}
+.pre-detail code{padding:1px 5px;border-radius:4px;background:#f1f3f4;color:#2d3b45;font:.9em Consolas,"D2Coding",monospace}
+.pre-table-wrap{overflow-x:auto;margin:8px 0 10px;-webkit-overflow-scrolling:touch}
 .pre-table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
-.pre-table td{border:1px solid #d8dcdf;padding:8px 10px;vertical-align:top;line-height:1.55}
-.pre-table tr:first-child td{background:#f5f7f8;font-weight:700}
-.pre-ext-link{color:#a80b12;text-underline-offset:3px;text-decoration:underline;overflow-wrap:anywhere}
-.pre-refs{margin-top:24px;padding:16px;background:#f5f7f8;border:1px solid #d8dcdf;border-radius:6px}
-.pre-shell .pre-refs h2{line-height:1.4;margin:0 0 10px;font-size:15px;font-weight:700;color:#2d3b45}
+.pre-table td{border:1px solid #e3e6e8;padding:7px 10px;vertical-align:top;line-height:1.55}
+.pre-table tr:first-child td{background:#f7f7f6;font-weight:700}
+.pre-ext-link{color:#a80b12;text-decoration:underline;text-decoration-color:rgba(168,11,18,.35);text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere}
+.pre-ext-link:hover{text-decoration-color:currentColor}
+.pre-staff .pre-title,.pre-staff .pre-prop dd,.pre-staff .pre-p,.pre-staff .pre-ul li,.pre-staff .pre-quote,.pre-staff .pre-table td,.pre-staff .pre-group-title,.pre-staff .pre-toggle-title{cursor:text}
+.pre-staff .pre-chevron,.pre-staff a{cursor:pointer}
+.pre-refs{margin-top:24px;padding:14px 16px;background:#f7f7f6;border-radius:6px}
+.pre-shell .pre-refs h2{line-height:1.4;margin:0 0 8px;font-size:15px;font-weight:700;color:#2d3b45}
 .pre-refs ul{margin:0;padding-left:18px;font-size:14px;line-height:1.7}
-.pre-refs li+li{margin-top:6px}
-.pre-pager{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px;padding-top:16px;border-top:1px solid #e3e6e8}
+.pre-refs li+li{margin-top:4px}
+.pre-draft-note{margin:0 0 12px;padding:8px 12px;border-radius:5px;background:#fff5f5;color:#a80b12;font-size:13.5px;line-height:1.55}
+.pre-pager{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px;padding-top:16px;border-top:1px solid #ebebea}
 .pre-pager a{display:flex;flex-direction:column;gap:2px;min-height:44px;box-sizing:border-box;padding:9px 12px;border:1px solid #d8dcdf;border-radius:6px;color:#2d3b45;text-decoration:none;min-width:0}
 .pre-pager a:hover{background:#f5f7f8}
 .pre-pager small{font-size:12.5px;color:#56616a;font-weight:600}
@@ -107,12 +113,14 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
   .pre-sidebar{position:static;max-height:none;overflow:visible}
   .pre-catalog[open]>summary{display:flex;border-bottom:1px solid #e3e6e8}
   .pre-catalog-body{max-height:65vh;overflow-y:auto}
-  .pre-detail{padding:16px}
+  .pre-detail{padding:28px 32px 40px 52px}
 }
 @media(max-width:767px){
   .pre-topbar{margin-bottom:8px}
-  .pre-shell .pre-title{font-size:21px}
-  .pre-detail{padding:14px 12px 18px;border-radius:6px}
+  .pre-shell .pre-title{font-size:26px}
+  .pre-detail{padding:20px 16px 32px;border-radius:6px}
+  .pre-prop{grid-template-columns:96px minmax(0,1fr);min-height:40px}
+  .pre-prop dt,.pre-prop dd{min-height:40px}
   .pre-detail-actions .lms-button,.pre-login-actions .lms-button{min-height:44px}
   .pre-toplink-login{min-height:44px}
   .pre-login-cta{padding:16px 14px}
@@ -121,14 +129,23 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
   .pre-book-link{min-height:44px;box-sizing:border-box}
   .pre-jump-pill{min-height:40px}
   .pre-toggle-all{min-height:44px}
-  .pre-toggle>summary{padding:11px 12px}
-  .pre-toggle-body{padding:12px 14px}
-  .pre-toggle-sub .pre-toggle-body{padding:12px}
-  .pre-p,.pre-ul{font-size:15.5px;line-height:1.75}
+  .pre-toggle>summary{min-height:44px;padding:9px 8px 9px 4px}
+  .pre-toggle-body{margin-left:9px;padding-left:14px}
+  .pre-shell .pre-group-title{font-size:20px}
+  .pre-p,.pre-ul,.pre-quote{font-size:16px}
   .pre-pager span{white-space:normal}
 }
 </style>
 {% endblock %}
+{% macro prop_icon(key) -%}
+<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+  {%- if key == 'author' -%}<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.6-2.4 2.5-3.5 5-3.5s4.4 1.1 5 3.5"/>
+  {%- elif key == 'semester_label' -%}<path d="M8 4.2C6.8 3.3 5 3 2.5 3v8.5c2.5 0 4.3.3 5.5 1.2 1.2-.9 3-1.2 5.5-1.2V3C11 3 9.2 3.3 8 4.2z"/><path d="M8 4.2v8.5"/>
+  {%- elif key == 'seminar_date' -%}<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/>
+  {%- else -%}<path d="M4 2.5h6l2.5 2.5v8.5H4z"/><path d="M6 8h4M6 10.5h4"/>
+  {%- endif -%}
+</svg>
+{%- endmacro %}
 {% macro render_runs(runs) -%}
   {%- for run in runs -%}
     {%- if run.href -%}<a class="pre-ext-link" href="{{ run.href }}" target="_blank" rel="noopener noreferrer">{{ run.text }}</a>{%- elif run.strong -%}<strong>{{ run.text }}</strong>{%- elif run.em -%}<em>{{ run.text }}</em>{%- elif run.code -%}<code>{{ run.text }}</code>{%- else -%}{{ run.text }}{%- endif -%}
@@ -216,14 +233,17 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
       <script>(function(){var el=document.getElementById('pre-catalog');if(el&&window.innerWidth>900)el.open=true;})();</script>
     </aside>
 
-    <section class="pre-detail" aria-label="선택된 도서 세미나 전 자료">
+    <section class="pre-detail{% if is_staff %} pre-staff{% endif %}" aria-label="선택된 도서 세미나 전 자료">
       {% if active_book %}
       <div id="pre-read">
       <header class="pre-detail-head">
-        {% set eyebrow = [active_book.semester_label, active_book.date, active_book.author]|select|join(' · ') %}
-        {% if eyebrow %}<p class="pre-eyebrow">{{ eyebrow }}</p>{% endif %}
         <h1 class="pre-title">{{ active_book.title }}</h1>
-        {% if active_book.edition_note %}<p class="pre-edition">{{ active_book.edition_note }}</p>{% endif %}
+        {% set props = [('author', '저자', active_book.author), ('semester_label', '학기', active_book.semester_label), ('seminar_date', '세미나 날짜', active_book.date), ('edition_note', '판본 · 메모', active_book.edition_note)] %}
+        {% if props|map('last')|select|list %}
+        <dl class="pre-props" aria-label="자료 정보">
+          {% for key, label, val in props if val %}<div class="pre-prop" data-k="{{ key }}"><dt>{{ prop_icon(key) }}{{ label }}</dt><dd>{{ val }}</dd></div>{% endfor %}
+        </dl>
+        {% endif %}
         {% if linked_week or is_staff or has_archive_book or not is_logged_in %}
         <div class="pre-detail-actions">
           {% if linked_week %}<a class="lms-button" href="{{ url_for('seminars', term_id=linked_week.term_id, week_id=linked_week.week_id, _anchor='week-' ~ linked_week.week_id) }}">← 해당 세미나로 돌아가기</a>{% endif %}
@@ -348,7 +368,7 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
 (function(){
   var edit=document.getElementById('pre-edit-btn'),detail=document.querySelector('.pre-detail'),read=document.getElementById('pre-read');
   if(!edit||!detail||!read)return;
-  var assets=null,session=null;
+  var assets=null,session=null,starting=false,srcP=null,warmed=false;
   function addScript(src){return new Promise(function(ok,fail){var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=function(){fail(new Error(src));};document.head.appendChild(s);});}
   function addCss(href){return new Promise(function(ok,fail){var l=document.createElement('link');l.rel='stylesheet';l.href=href;l.onload=ok;l.onerror=function(){fail(new Error(href));};document.head.appendChild(l);});}
   function load(){
@@ -356,14 +376,37 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
     if(!assets)assets=Promise.all([addCss(edit.dataset.editorCss),addScript(edit.dataset.editorMdJs).then(function(){return addScript(edit.dataset.editorJs);})]).catch(function(e){assets=null;throw e;});
     return assets;
   }
-  function source(){return fetch(edit.dataset.sourceUrl,{credentials:'same-origin',headers:{'Accept':'application/json'}}).then(function(r){if(!r.ok)throw new Error('source '+r.status);return r.json();});}
-  ['pointerenter','focus','touchstart'].forEach(function(n){edit.addEventListener(n,function(){load().catch(function(){});},{once:true,passive:true});});
-  function start(){
-    if(session)return;
+  function source(){
+    if(!srcP)srcP=fetch(edit.dataset.sourceUrl,{credentials:'same-origin',headers:{'Accept':'application/json'}}).then(function(r){if(!r.ok)throw new Error('source '+r.status);return r.json();}).catch(function(e){srcP=null;throw e;});
+    return srcP;
+  }
+  /* staff only: warm the editor after first paint so the first click opens it with no wait */
+  function warm(){if(warmed)return;warmed=true;load().catch(function(){});source().catch(function(){});}
+  function whenIdle(fn){if(window.requestIdleCallback)window.requestIdleCallback(fn,{timeout:1500});else setTimeout(fn,300);}
+  if(document.readyState==='complete')whenIdle(warm);else window.addEventListener('load',function(){whenIdle(warm);},{once:true});
+  ['pointerenter','focus','touchstart'].forEach(function(n){edit.addEventListener(n,warm,{once:true,passive:true});});
+  read.addEventListener('pointerenter',warm,{once:true,passive:true});
+
+  function offsetAt(el,x,y){
+    var r=null;
+    if(document.caretRangeFromPoint)r=document.caretRangeFromPoint(x,y);
+    else if(document.caretPositionFromPoint){var p=document.caretPositionFromPoint(x,y);if(p){r=document.createRange();r.setStart(p.offsetNode,p.offset);}}
+    if(!r||!el.contains(r.startContainer))return -1;
+    var pre=document.createRange();pre.selectNodeContents(el);pre.setEnd(r.startContainer,r.startOffset);
+    return pre.toString().length;
+  }
+  function start(entry){
+    if(session||starting)return;
+    starting=true;
+    entry=entry||{};
+    entry.scrollY=window.scrollY;
     edit.disabled=true;edit.textContent='여는 중…';
     Promise.all([load(),source()]).then(function(r){
+      starting=false;
+      var adminLink=detail.querySelector('.pre-detail-actions a[href*="/admin/pre-seminar"]');
       session=window.PreSeminarEditor.mountInline(detail,{
-        read:read,material:r[1].material,saveUrl:edit.dataset.saveUrl,csrf:edit.dataset.csrf,
+        read:read,material:r[1].material,saveUrl:edit.dataset.saveUrl,csrf:edit.dataset.csrf,entry:entry,
+        adminUrl:adminLink?adminLink.getAttribute('href'):'',
         onRendered:function(s){
           document.title=s.title+document.title.slice(document.title.indexOf(' · '));
           var link=document.querySelector('.pre-book-link[aria-current="page"]');
@@ -371,13 +414,26 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
           var cur=document.querySelector('.pre-catalog-cur strong');if(cur)cur.textContent=s.title;
           if(document.getElementById('pre-toggle-all'))detail.dispatchEvent(new Event('toggle'));
         },
-        onExit:function(){session=null;edit.disabled=false;edit.textContent='편집하기';edit.focus();}
+        onExit:function(){session=null;srcP=null;edit.disabled=false;edit.textContent='편집하기';whenIdle(function(){source().catch(function(){});});}
       });
       edit.textContent='편집 중';
-    }).catch(function(){edit.disabled=false;edit.textContent='편집하기';alert('편집기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');});
+    }).catch(function(){starting=false;edit.disabled=false;edit.textContent='편집하기';alert('편집기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');});
   }
-  edit.addEventListener('click',start);
-  if(/[?&]edit=1(?:&|$)/.test(location.search))start();
+  edit.addEventListener('click',function(){start({});});
+  /* click anywhere on the document text to edit in place (keeps toggles + scroll as they are) */
+  read.addEventListener('click',function(e){
+    if(session||starting||e.button||e.defaultPrevented)return;
+    var t=e.target;
+    if(!t||!t.closest)return;
+    if(t.closest('a,button,input,select,textarea,.pre-chevron,.pre-readbar,.pre-detail-actions,.pre-refs'))return;
+    var sel=window.getSelection?window.getSelection():null;
+    if(sel&&!sel.isCollapsed&&String(sel).replace(/\s/g,'')&&sel.anchorNode&&read.contains(sel.anchorNode))return;
+    var hit=t.closest('.pre-title,.pre-prop,.pre-group-title,.pre-toggle-title,.pre-p,.pre-ul li,.pre-quote,.pre-table td');
+    if(!hit||!read.contains(hit))return;
+    e.preventDefault();
+    start({target:hit,x:e.clientX,y:e.clientY,top:hit.getBoundingClientRect().top,offset:offsetAt(hit,e.clientX,e.clientY)});
+  });
+  if(/[?&]edit=1(?:&|$)/.test(location.search))start({});
 })();
 </script>
 {% endif %}

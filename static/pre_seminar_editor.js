@@ -1,13 +1,15 @@
 /* Notion-style block editor for pre-seminar materials. Vanilla JS, loaded lazily
- * (only after a staff user asks to edit) together with pre_seminar_md.js.
+ * (only after a staff user is about to edit) together with pre_seminar_md.js.
  *
- *   PreSeminarEditor.mount(container, {markdown, textarea, onChange, onSave, backupKey, modeHost})
+ *   PreSeminarEditor.mount(container, {markdown, textarea, onChange, onSave, backupKey, modeHost, initialOpen})
  *   PreSeminarEditor.createAutosave({...})      debounced single-flight saver
- *   PreSeminarEditor.mountInline(detail, ctx)   /pre-seminar/<slug> inline editing
+ *   PreSeminarEditor.mountInline(detail, ctx)   /pre-seminar/<slug> click-to-edit on the reading page
  *   PreSeminarEditor.renderRead(detail, state)  rebuild the read view from a saved outline
  *
- * Performance rules: one delegated listener per event on the root, only the edited
- * block's model is refreshed on input, Markdown is serialized on demand only.
+ * Performance rules: one delegated listener per event on the root, one shared gutter
+ * (the + / drag handle follows the pointer), only the edited block's model is refreshed
+ * on input, structural refreshes (depth / collapse) run on block operations only and
+ * Markdown is serialized on demand.
  */
 (function () {
 'use strict';
@@ -16,19 +18,34 @@ if (!MD) throw new Error('PreSeminarMD must load before PreSeminarEditor');
 
 const TEXT_TYPES = {p: 1, h1: 1, h2: 1, h3: 1, li: 1, quote: 1};
 const MENU_ITEMS = [
-    {k: 'h2', label: '토글 (##)', hint: '접고 펼치는 제목', keys: 'h2 toggle 토글 ## 제목'},
-    {k: 'h3', label: '하위 토글 (###)', hint: '토글 안의 하위 제목', keys: 'h3 sub 하위 ### 제목'},
-    {k: 'h1', label: '큰 단락 (#)', hint: '큰 구분 제목', keys: 'h1 큰 단락 # 제목'},
-    {k: 'p', label: '본문', hint: '일반 문단', keys: 'p text 본문 문단'},
-    {k: 'li', label: '글머리 목록 (-)', hint: '점 목록', keys: 'ul list bullet 글머리 목록 -'},
-    {k: 'ol', label: '번호 목록 (1.)', hint: '번호 목록', keys: 'ol number 번호 목록 1.'},
-    {k: 'quote', label: '인용문 (>)', hint: '인용 상자', keys: 'quote 인용 >'},
-    {k: 'table', label: '표', hint: '행·열 표', keys: 'table 표 | 테이블'}
+    {k: 'h1', ico: 'H1', label: '큰 단락', hint: '큰 구분 제목 (#)', keys: 'h1 큰 단락 # 제목'},
+    {k: 'h2', ico: '▸', label: '토글', hint: '접고 펼치는 제목 (##)', keys: 'h2 toggle 토글 ## 제목'},
+    {k: 'h3', ico: '▸', label: '하위 토글', hint: '토글 안의 하위 제목 (###)', keys: 'h3 sub 하위 ### 제목'},
+    {k: 'p', ico: 'T', label: '본문', hint: '일반 문단', keys: 'p text 본문 문단'},
+    {k: 'li', ico: '•', label: '글머리 목록', hint: '점 목록 (-)', keys: 'ul list bullet 글머리 목록 -'},
+    {k: 'ol', ico: '1.', label: '번호 목록', hint: '번호 목록 (1.)', keys: 'ol number 번호 목록 1.'},
+    {k: 'quote', ico: '❝', label: '인용문', hint: '인용 (>)', keys: 'quote 인용 >'},
+    {k: 'table', ico: '⊞', label: '표', hint: '행·열 표', keys: 'table 표 | 테이블'}
 ];
-const TYPE_LABEL = {h2: '토글', h3: '하위 토글'};
+const TURN_ITEMS = [MENU_ITEMS[3], MENU_ITEMS[0], MENU_ITEMS[1], MENU_ITEMS[2], MENU_ITEMS[4], MENU_ITEMS[5], MENU_ITEMS[6]];
 const PLACEHOLDER = {p: "내용을 입력하세요 · '/' 로 블록 추가", h1: '큰 단락 제목', h2: '토글 제목', h3: '하위 토글 제목', li: '목록 항목', quote: '인용문'};
 const SHORTCUT = /^(#{1,3}|[-*]|\d+\.|>)[  ]/;
+const INLINE_SC = [
+    {re: /\*\*([^*\n]+)\*\*$/, tag: 'strong', g: 1},
+    {re: /(^|[^*])\*([^*\n]+)\*$/, tag: 'em', g: 2},
+    {re: /(^|[^`])`([^`\n]+)`$/, tag: 'code', g: 2}
+];
 const UNDO_LIMIT = 80;
+const SVG_HANDLE = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><g fill="currentColor"><circle cx="6" cy="3.5" r="1.3"/><circle cx="10" cy="3.5" r="1.3"/><circle cx="6" cy="8" r="1.3"/><circle cx="10" cy="8" r="1.3"/><circle cx="6" cy="12.5" r="1.3"/><circle cx="10" cy="12.5" r="1.3"/></g></svg>';
+const SVG_PLUS = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const PROP_ICONS = {
+    author: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.6-2.4 2.5-3.5 5-3.5s4.4 1.1 5 3.5"/>',
+    semester_label: '<path d="M8 4.2C6.8 3.3 5 3 2.5 3v8.5c2.5 0 4.3.3 5.5 1.2 1.2-.9 3-1.2 5.5-1.2V3C11 3 9.2 3.3 8 4.2z"/><path d="M8 4.2v8.5"/>',
+    seminar_date: '<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/>',
+    edition_note: '<path d="M4 2.5h6l2.5 2.5v8.5H4z"/><path d="M6 8h4M6 10.5h4"/>'
+};
+const PROP_LABEL = {author: '저자', semester_label: '학기', seminar_date: '세미나 날짜', edition_note: '판본 · 메모'};
+const propIcon = (k) => '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">' + PROP_ICONS[k] + '</svg>';
 
 let uid = 0;
 const el = (tag, cls, attrs) => {
@@ -43,8 +60,17 @@ const btn = (cls, label, act, title) => {
     if (title) b.title = title;
     return b;
 };
+const iconBtn = (cls, svg, act, title) => {
+    const b = el('button', cls, {type: 'button', 'data-act': act, 'aria-label': title, title});
+    b.innerHTML = svg;
+    return b;
+};
 const isComposingKey = (e) => e.isComposing || e.keyCode === 229;
 const hhmmss = () => new Date().toLocaleTimeString('ko-KR', {hour12: false});
+const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+const headLevel = (t) => t.charAt(0) === 'h' ? +t.charAt(1) : 9;
+const isToggleType = (t) => t === 'h2' || t === 'h3';
+const typeKey = (b) => b.type === 'li' ? (b.ordered ? 'ol' : 'li') : b.type;
 
 /* ------------------------------------------------------------------ autosave */
 function createAutosave(o) {
@@ -98,8 +124,14 @@ function createAutosave(o) {
 function mount(container, opts) {
     opts = opts || {};
     const root = el('div', 'pse-root');
+    const stage = el('div', 'pse-stage');
     const canvas = el('div', 'pse-canvas');
-    const addRow = btn('pse-addrow', '+ 블록 추가', 'addend');
+    const gut = el('div', 'pse-gut', {'aria-label': '블록 도구'});
+    const gutAdd = iconBtn('pse-gb', SVG_PLUS, 'add', '아래에 블록 추가 (Shift+클릭: 위에 추가)');
+    const gutHandle = iconBtn('pse-gb pse-handle', SVG_HANDLE, 'handle', '끌어서 이동 · 클릭하면 메뉴');
+    gut.append(gutAdd, gutHandle);
+    const drop = el('div', 'pse-drop'); drop.hidden = true;
+    stage.append(canvas, gut, drop);
     const tabs = el('div', 'pse-tabs', {role: 'tablist', 'aria-label': '편집 방식'});
     const tabV = btn('pse-tab', '노션 편집', 'mode-visual');
     const tabR = btn('pse-tab', '마크다운 원문', 'mode-raw');
@@ -111,23 +143,32 @@ function mount(container, opts) {
     raw.removeAttribute('required');
     const menu = el('div', 'pse-menu', {role: 'listbox', 'aria-label': '블록 종류'});
     menu.hidden = true;
+    const cm = el('div', 'pse-cm', {role: 'menu', 'aria-label': '블록 메뉴'});
+    cm.hidden = true;
+    const ms = el('div', 'pse-ms', {role: 'toolbar', 'aria-label': '블록 도구'});
+    ms.append(iconBtn('pse-mb', SVG_PLUS, 'add', '아래에 블록 추가'), btn('pse-mb', '↑', 'up', '위로 이동'), btn('pse-mb', '↓', 'down', '아래로 이동'),
+        btn('pse-mb pse-mb-turn', '전환', 'turn', '블록 종류 바꾸기'), btn('pse-mb pse-mb-del', '×', 'del', '블록 삭제'));
     const fmt = el('div', 'pse-fmt', {role: 'toolbar', 'aria-label': '글자 서식'});
     fmt.hidden = true;
     const fmtButtons = el('div', 'pse-fmt-btns');
-    fmtButtons.append(btn('pse-fb', '굵게', 'fmt-bold', '굵게 (Ctrl+B)'), btn('pse-fb', '기울임', 'fmt-italic', '기울임 (Ctrl+I)'),
-        btn('pse-fb', '코드', 'fmt-code', '코드'), btn('pse-fb', '링크', 'fmt-link', '링크 (Ctrl+K)'));
+    const fb = (label, act, title, cls) => { const b = btn('pse-fb' + (cls ? ' ' + cls : ''), label, act, title); b.setAttribute('aria-pressed', 'false'); return b; };
+    const fbTurn = btn('pse-fb pse-fb-turn', '전환 ▾', 'fmt-turn', '블록 종류 바꾸기');
+    const fbBold = fb('B', 'fmt-bold', '굵게 (Ctrl+B)', 'pse-fb-b'), fbItalic = fb('I', 'fmt-italic', '기울임 (Ctrl+I)', 'pse-fb-i');
+    const fbCode = fb('</>', 'fmt-code', '코드', 'pse-fb-c'), fbLink = fb('링크', 'fmt-link', '링크 (Ctrl+K)');
+    fmtButtons.append(fbTurn, fbBold, fbItalic, fbCode, fbLink);
     const linkRow = el('div', 'pse-fmt-link');
     const linkInput = el('input', 'pse-link-input', {type: 'url', placeholder: 'https://', 'aria-label': '링크 주소', inputmode: 'url', autocomplete: 'off'});
     linkRow.append(linkInput, btn('pse-fb', '적용', 'fmt-link-ok'), btn('pse-fb', '해제', 'fmt-link-off'));
     linkRow.hidden = true;
     fmt.append(fmtButtons, linkRow);
-    root.append(canvas, addRow, menu, fmt);
+    root.append(stage, menu, cm, fmt, ms);
     if (raw.parentNode !== root) root.append(raw);
     container.append(root);
     if (opts.modeHost) opts.modeHost.append(tabs); else root.prepend(tabs);
 
-    let blocks = [], mode = 'visual', composing = false, menuState = null, savedRange = null;
+    let blocks = [], mode = 'visual', composing = false, menuState = null, cmState = null, savedRange = null;
     let undo = [], redo = [], burstT = 0, backupT = 0, dirtyFlag = false, rafSel = 0, destroyed = false;
+    let gutId = '', focusId = '', drag = null;
 
     /* ---------- model helpers */
     const newBlock = (type, text, extra) => Object.assign({id: 'b' + (++uid), type, text: text || ''}, extra);
@@ -137,32 +178,41 @@ function mount(container, opts) {
     const serialize = () => MD.serializeMarkdown(clean());
     const getMarkdown = () => mode === 'raw' ? raw.value : serialize();
     const blockEl = (b) => canvas.querySelector('[data-id="' + b.id + '"]');
+    const blockElById = (id) => id ? canvas.querySelector('[data-id="' + id + '"]') : null;
     const contentOf = (be) => be && be.querySelector('.pse-c');
     const blockOf = (node) => { const be = node && node.closest ? node.closest('.pse-b') : null; return be && canvas.contains(be) ? be : null; };
+    /** a collapsed toggle travels with its hidden children; every other block is a unit of one */
+    function unitSize(i) {
+        const b = blocks[i];
+        if (!b || !isToggleType(b.type) || b.open !== false) return 1;
+        const lvl = headLevel(b.type);
+        let n = 1;
+        while (i + n < blocks.length && headLevel(blocks[i + n].type) > lvl) n++;
+        return n;
+    }
 
     /* ---------- DOM creation (one block at a time) */
     function createBlockEl(b) {
         const be = el('div', 'pse-b');
-        be.dataset.id = b.id; be.dataset.t = b.type;
-        const g = el('div', 'pse-g');
-        g.append(btn('pse-gb', '+', 'add', '아래에 블록 추가'), btn('pse-gb', '↑', 'up', '위로 이동'), btn('pse-gb', '↓', 'down', '아래로 이동'), btn('pse-gb', '×', 'del', '블록 삭제'));
-        if (b.type === 'table') {
-            be.append(buildTable(b), g);
-            return be;
-        }
-        if (b.type === 'h2' || b.type === 'h3') {
+        be.dataset.id = b.id; be.dataset.t = b.type; be.dataset.depth = '0';
+        if (b.type === 'table') { be.append(buildTable(b)); return be; }
+        const row = el('div', 'pse-row');
+        if (isToggleType(b.type)) {
             const chev = btn('pse-chev', '', 'chev', '접기·펴기');
             chev.setAttribute('aria-expanded', b.open === false ? 'false' : 'true');
-            be.append(chev);
+            row.append(chev);
         } else if (b.type === 'li') {
-            be.append(el('span', 'pse-mark', {'aria-hidden': 'true'}));
+            row.append(el('span', 'pse-mark', {'aria-hidden': 'true'}));
             if (b.ordered) be.dataset.o = '1';
         }
         const c = el('div', 'pse-c', {contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'data-ph': PLACEHOLDER[b.type]});
         c.innerHTML = MD.inlineToHtml(b.text);
-        be.append(c);
-        if (TYPE_LABEL[b.type]) { const badge = el('span', 'pse-badge'); badge.textContent = TYPE_LABEL[b.type]; be.append(badge); }
-        be.append(g);
+        row.append(c);
+        be.append(row);
+        if (isToggleType(b.type)) {
+            const ph = btn('pse-ph', '비어 있는 토글입니다. 클릭해서 내용을 입력하세요', 'fill');
+            be.append(ph);
+        }
         return be;
     }
     function buildTable(b) {
@@ -181,43 +231,65 @@ function mount(container, opts) {
         table.append(body); scroller.append(table); wrap.append(tools, scroller);
         return wrap;
     }
-    function renderAll(focusId) {
+    function renderAll(focusId2) {
         const frag = document.createDocumentFragment();
         for (let i = 0; i < blocks.length; i++) frag.append(createBlockEl(blocks[i]));
         canvas.textContent = '';
         canvas.append(frag);
-        applyCollapse();
-        if (focusId) focusBlock(focusId, 'start');
+        refresh();
+        hideGutter();
+        if (focusId2) focusBlock(focusId2, 'start');
     }
     function replaceBlockEl(b, focusPos) {
         const old = blockEl(b), fresh = createBlockEl(b);
         old.replaceWith(fresh);
-        if (focusPos) focusBlock(b.id, focusPos);
-        applyCollapse();
+        refresh();
+        if (focusPos != null) focusBlock(b.id, focusPos);
         return fresh;
     }
-    function applyCollapse() {
-        let any = false;
-        for (let i = 0; i < blocks.length; i++) if (blocks[i].open === false) { any = true; break; }
-        if (!any && !canvas.querySelector('.pse-hide')) return;
-        let hideLevel = 0;
+    /** depth (indent level), collapse visibility and the empty-toggle hint, recomputed on structural changes only */
+    function refresh() {
+        const els = new Map();
+        for (let ch = canvas.firstElementChild; ch; ch = ch.nextElementSibling) els.set(ch.dataset.id, ch);
+        let hideLevel = 0, cur = 0, inH2 = false;
         for (let i = 0; i < blocks.length; i++) {
-            const b = blocks[i], lvl = b.type.charAt(0) === 'h' ? +b.type.charAt(1) : 9;
+            const b = blocks[i], t = b.type, lvl = headLevel(t);
             if (hideLevel && lvl <= hideLevel) hideLevel = 0;
-            const be = blockEl(b);
-            if (be) be.classList.toggle('pse-hide', !!hideLevel);
-            if (!hideLevel && (b.type === 'h2' || b.type === 'h3') && b.open === false) hideLevel = lvl;
+            let depth;
+            if (t === 'h1') { depth = 0; cur = 0; inH2 = false; }
+            else if (t === 'h2') { depth = 0; cur = 1; inH2 = true; }
+            else if (t === 'h3') { depth = inH2 ? 1 : 0; cur = depth + 1; }
+            else depth = cur;
+            const be = els.get(b.id);
+            if (!be) continue;
+            const d = String(depth);
+            if (be.dataset.depth !== d) be.dataset.depth = d;
+            be.classList.toggle('pse-hide', !!hideLevel);
+            if (isToggleType(t)) {
+                const next = blocks[i + 1];
+                be.classList.toggle('pse-empty', b.open !== false && (!next || headLevel(next.type) <= lvl));
+                const ch = be.querySelector('.pse-chev');
+                const ex = b.open === false ? 'false' : 'true';
+                if (ch && ch.getAttribute('aria-expanded') !== ex) ch.setAttribute('aria-expanded', ex);
+                if (!hideLevel && b.open === false) hideLevel = lvl;
+            }
         }
+    }
+    const allOpen = () => { for (const b of blocks) if (isToggleType(b.type) && b.open === false) return false; return true; };
+    function setAllOpen(open) {
+        for (const b of blocks) if (isToggleType(b.type)) { if (open) delete b.open; else b.open = false; }
+        refresh();
+        if (opts.onOpenChange) opts.onOpenChange();
     }
 
     /* ---------- focus + caret */
-    function focusBlock(id, pos) {
+    function focusBlock(id, pos, noScroll) {
         const be = canvas.querySelector('[data-id="' + id + '"]');
         if (!be) return;
         const c = contentOf(be) || be.querySelector('.pse-td');
         if (!c) return;
-        if (be.classList.contains('pse-hide')) { const i = byId(id); expandFor(i); }
-        c.focus({preventScroll: false});
+        if (be.classList.contains('pse-hide')) expandFor(byId(id));
+        c.focus({preventScroll: !!noScroll});
         const sel = getSelection(), r = document.createRange();
         r.selectNodeContents(c);
         if (typeof pos === 'number') setCaretOffset(c, pos); else { r.collapse(pos === 'start'); sel.removeAllRanges(); sel.addRange(r); }
@@ -226,9 +298,10 @@ function mount(container, opts) {
         let level = 9;
         for (let i = index - 1; i >= 0; i--) {
             const t = blocks[i].type;
-            if ((t === 'h2' || t === 'h3') && +t.charAt(1) < level) { level = +t.charAt(1); if (blocks[i].open === false) { blocks[i].open = true; const ch = blockEl(blocks[i]).querySelector('.pse-chev'); if (ch) ch.setAttribute('aria-expanded', 'true'); } }
+            if (isToggleType(t) && headLevel(t) < level) { level = headLevel(t); if (blocks[i].open === false) delete blocks[i].open; }
         }
-        applyCollapse();
+        refresh();
+        if (opts.onOpenChange) opts.onOpenChange();
     }
     function caretOffset(c) {
         const sel = getSelection();
@@ -249,7 +322,7 @@ function mount(container, opts) {
         r.selectNodeContents(c); r.collapse(false);
         const s = getSelection(); s.removeAllRanges(); s.addRange(r);
     }
-    const isEmptyEl = (c) => !c.textContent.replace(/[​ \s]/g, '') && !c.querySelector('img');
+    const isEmptyEl = (c) => !c.textContent.replace(/[​\s]/g, '') && !c.querySelector('img');
     function atEdge(c, up) {
         const sel = getSelection();
         if (!sel.rangeCount || !sel.isCollapsed) return false;
@@ -318,25 +391,27 @@ function mount(container, opts) {
     }
 
     /* ---------- block operations */
-    function insertAfter(index, b, focusPos) {
+    function insertAt(at, b, focusPos) {
         pushUndo(true);
-        blocks.splice(index + 1, 0, b);
-        const fresh = createBlockEl(b), prevB = blocks[index];
+        blocks.splice(at, 0, b);
+        const fresh = createBlockEl(b), prevB = blocks[at - 1];
         const prevEl = prevB ? blockEl(prevB) : null;
         if (prevEl) prevEl.after(fresh); else canvas.prepend(fresh);
-        applyCollapse();
+        refresh();
         if (focusPos) focusBlock(b.id, focusPos);
         changed();
         return b;
     }
+    const insertAfter = (index, b, focusPos) => insertAt(index + 1, b, focusPos);
     function removeBlock(index, focusPrev) {
         pushUndo(true);
-        const b = blocks[index], be = blockEl(b);
-        blocks.splice(index, 1);
-        if (be) be.remove();
-        if (!blocks.length) { const p = newBlock('p', ''); blocks.push(p); canvas.append(createBlockEl(p)); focusBlock(p.id, 'start'); }
-        else if (focusPrev) { const t = blocks[Math.max(0, index - 1)]; focusBlock(t.id, 'end'); }
-        applyCollapse();
+        const count = unitSize(index);
+        const gone = blocks.splice(index, count);
+        gone.forEach((g) => { const be = blockEl(g); if (be) be.remove(); });
+        if (!blocks.length) { const p = newBlock('p', ''); blocks.push(p); canvas.append(createBlockEl(p)); refresh(); focusBlock(p.id, 'start'); }
+        else if (focusPrev) { refresh(); const t = visibleNeighbour(index, -1) || blocks[Math.min(index, blocks.length - 1)]; focusBlock(t.id, 'end'); }
+        refresh();
+        hideGutter();
         changed();
     }
     function convert(index, type, extra) {
@@ -344,21 +419,45 @@ function mount(container, opts) {
         pushUndo(true);
         const wasText = !!TEXT_TYPES[b.type];
         if (type === 'table') { b.type = 'table'; b.rows = [['항목', '내용'], ['', '']]; delete b.text; }
-        else { if (!wasText) { b.text = ''; delete b.rows; } b.type = type === 'ol' ? 'li' : type; b.ordered = type === 'ol'; if (b.type !== 'h2' && b.type !== 'h3') delete b.open; }
+        else { if (!wasText) { b.text = ''; delete b.rows; } b.type = type === 'ol' ? 'li' : type; b.ordered = type === 'ol'; if (!isToggleType(b.type)) delete b.open; }
         if (extra && extra.text != null) b.text = extra.text;
-        replaceBlockEl(b, b.type === 'table' ? 'start' : 'end');
+        replaceBlockEl(b, b.type === 'table' ? 'start' : (extra && extra.caret != null && extra.caret >= 0 ? extra.caret : 'end'));
         changed();
     }
-    function move(index, dir) {
-        const j = index + dir;
-        if (j < 0 || j >= blocks.length) return;
+    /** move blocks [from, from+count) so they end up before original index `slot` */
+    function moveGroup(from, count, slot) {
+        if (slot >= from && slot <= from + count) return -1;
         pushUndo(true);
-        const a = blocks[index], be = blockEl(a);
-        blocks.splice(index, 1); blocks.splice(j, 0, a);
-        const other = blockEl(blocks[dir > 0 ? j - 1 : j + 1]);
-        if (dir > 0) other.after(be); else other.before(be);
-        applyCollapse();
-        const c = contentOf(be) || be.querySelector('.pse-td'); if (c) c.focus();
+        const grp = blocks.splice(from, count);
+        const ins = slot > from ? slot - count : slot;
+        blocks.splice(ins, 0, ...grp);
+        const next = blocks[ins + count], nextEl = next ? blockEl(next) : null;
+        grp.forEach((g) => { const e = blockEl(g); if (e) canvas.insertBefore(e, nextEl); });
+        refresh();
+        changed();
+        return ins;
+    }
+    function moveUnit(index, dir) {
+        const count = unitSize(index);
+        let slot;
+        if (dir < 0) { const p = visibleNeighbour(index, -1); if (!p) return; slot = byId(p.id); }
+        else { const n = visibleNeighbour(index + count - 1, 1); if (!n) return; const ni = byId(n.id); slot = ni + unitSize(ni); }
+        const ins = moveGroup(index, count, slot);
+        if (ins < 0) return;
+        const be = blockEl(blocks[ins]);
+        const c = be && (contentOf(be) || be.querySelector('.pse-td'));
+        if (c) c.focus({preventScroll: true});
+        if (be && be.scrollIntoView) be.scrollIntoView({block: 'nearest'});
+    }
+    function duplicate(index) {
+        const count = unitSize(index);
+        pushUndo(true);
+        const copies = blocks.slice(index, index + count).map((b) => Object.assign({}, b, {id: 'b' + (++uid)}, b.rows ? {rows: b.rows.map((r) => r.slice())} : null));
+        blocks.splice(index + count, 0, ...copies);
+        let ref = blockEl(blocks[index + count - 1]);
+        copies.forEach((cp) => { const e = createBlockEl(cp); ref.after(e); ref = e; });
+        refresh();
+        focusBlock(copies[0].id, 'end');
         changed();
     }
     function splitBlock(index, c) {
@@ -376,12 +475,19 @@ function mount(container, opts) {
         b.text = MD.domToInline(c, {br: b.type === 'p' ? '\n' : ' '});
         if (b.type === 'li' && !b.text.trim() && !after.trim()) { convert(index, 'p'); return; }
         if (!c.firstChild || isEmptyEl(c)) c.textContent = '';
-        if ((b.type === 'h2' || b.type === 'h3') && b.open === false) { b.open = true; }
-        const type = b.type === 'li' ? 'li' : 'p';
-        const nb = newBlock(type, after, type === 'li' ? {ordered: !!b.ordered} : null);
-        blocks.splice(index + 1, 0, nb);
-        blockEl(b).after(createBlockEl(nb));
-        applyCollapse();
+        let at = index + 1, nb;
+        if (isToggleType(b.type) && b.open === false) {
+            // Collapsed toggle: skip its hidden children and start a sibling after the whole subtree.
+            // (A plain paragraph there would be re-read as the toggle's last child, i.e. stay hidden.)
+            at = index + unitSize(index);
+            nb = newBlock(b.type, after);
+        } else {
+            const type = b.type === 'li' ? 'li' : 'p';
+            nb = newBlock(type, after, type === 'li' ? {ordered: !!b.ordered} : null);
+        }
+        blocks.splice(at, 0, nb);
+        blockEl(blocks[at - 1]).after(createBlockEl(nb));
+        refresh();
         focusBlock(nb.id, 'start');
         changed();
     }
@@ -390,14 +496,15 @@ function mount(container, opts) {
         if (b.type !== 'p') { convert(index, 'p', {text: MD.domToInline(c, {br: ' '})}); return true; }
         const prev = blocks[index - 1];
         if (!prev) return false;
+        const prevEl = blockEl(prev);
+        if (prevEl.classList.contains('pse-hide')) return false;
         if (prev.type === 'table') { if (isEmptyEl(c)) { removeBlock(index, false); const te = blockEl(prev).querySelectorAll('.pse-td'); te[te.length - 1].focus(); return true; } return false; }
         pushUndo(true);
-        const prevEl = blockEl(prev);
         const joinAt = prev.text.length;
         syncModel(blockEl(b));
         if (b.text) { prev.text = prev.text + b.text; const pc = contentOf(prevEl); pc.innerHTML = MD.inlineToHtml(prev.text); }
         blocks.splice(index, 1); blockEl(b).remove();
-        applyCollapse();
+        refresh();
         const pc = contentOf(prevEl);
         pc.focus();
         setCaretOffset(pc, plainLength(prev.text, joinAt));
@@ -407,8 +514,41 @@ function mount(container, opts) {
     // caret offsets are measured in rendered characters, markdown markers are not rendered
     const plainLength = (md, upto) => MD.stripInline(md.slice(0, upto)).length;
 
+    /* ---------- inline markdown shortcuts: **bold** *italic* `code` + space */
+    function inlineShortcut(c, e) {
+        if (!e || e.inputType !== 'insertText' || (e.data !== ' ' && e.data !== ' ')) return false;
+        const sel = getSelection();
+        if (!sel.rangeCount || !sel.isCollapsed) return false;
+        const r = sel.getRangeAt(0), node = r.startContainer;
+        if (node.nodeType !== 3 || !c.contains(node)) return false;
+        if (node.parentElement && node.parentElement.closest('strong,em,code,a,b,i')) return false;
+        const upto = node.nodeValue.slice(0, r.startOffset);
+        if (!/[  ]$/.test(upto)) return false;
+        const body = upto.slice(0, -1);
+        for (let i = 0; i < INLINE_SC.length; i++) {
+            const sc = INLINE_SC[i], m = sc.re.exec(body);
+            if (!m) continue;
+            const inner = m[sc.g];
+            if (!/^\S(?:[\s\S]*\S)?$/.test(inner)) continue;
+            const start = body.length - m[0].length + (sc.g === 2 ? m[1].length : 0);
+            const node2 = document.createElement(sc.tag);
+            node2.textContent = inner;
+            const rest = node.nodeValue.slice(r.startOffset);
+            const space = document.createTextNode(' ' + rest);
+            node.nodeValue = node.nodeValue.slice(0, start);
+            node.after(node2, space);
+            if (!node.nodeValue) node.remove();
+            const nr = document.createRange();
+            nr.setStart(space, 1); nr.collapse(true);
+            sel.removeAllRanges(); sel.addRange(nr);
+            return true;
+        }
+        return false;
+    }
+
     /* ---------- slash menu */
     function openMenu(be, slash) {
+        closeCm();
         menuState = {id: be.dataset.id, index: 0, items: MENU_ITEMS, slash};
         positionMenu(be);
         renderMenu('');
@@ -416,8 +556,8 @@ function mount(container, opts) {
     }
     function positionMenu(be) {
         const r = be.getBoundingClientRect(), rr = root.getBoundingClientRect();
-        const below = innerHeight - r.bottom > 300 || r.top < 300;
-        menu.style.left = Math.max(0, Math.min(r.left - rr.left + 24, rr.width - 250)) + 'px';
+        const below = innerHeight - r.bottom > 320 || r.top < 320;
+        menu.style.left = Math.max(0, Math.min(r.left - rr.left + 48, rr.width - 292)) + 'px';
         menu.style.top = below ? (r.bottom - rr.top + 4) + 'px' : 'auto';
         menu.style.bottom = below ? 'auto' : (rr.bottom - r.top + 4) + 'px';
     }
@@ -428,9 +568,11 @@ function mount(container, opts) {
         menu.textContent = '';
         menuState.items.forEach((m, i) => {
             const o = el('button', 'pse-mi', {type: 'button', role: 'option', 'data-act': 'pick', 'data-k': m.k, 'aria-selected': i === menuState.index ? 'true' : 'false'});
+            const ic = el('span', 'pse-ico'); ic.textContent = m.ico;
+            const tx = el('span', 'pse-mt');
             const s = el('span', 'pse-ml'); s.textContent = m.label;
             const h = el('span', 'pse-mh'); h.textContent = m.hint;
-            o.append(s, h); menu.append(o);
+            tx.append(s, h); o.append(ic, tx); menu.append(o);
         });
         if (!menuState.items.length) { closeMenu(); }
     }
@@ -459,6 +601,192 @@ function mount(container, opts) {
         return false;
     }
 
+    /* ---------- shared left gutter (+ and drag handle) */
+    function placeGutter(be) {
+        if (drag && drag.active) return;
+        gutId = be.dataset.id;
+        const sr = stage.getBoundingClientRect();
+        const row = be.querySelector('.pse-row,.pse-tw') || be;
+        const rr = row.getBoundingClientRect();
+        const h = Math.min(rr.height, 36);
+        gut.style.top = Math.max(0, rr.top - sr.top + (h - 26) / 2) + 'px';
+        gut.dataset.on = '1';
+    }
+    function hideGutter() { delete gut.dataset.on; }
+    function onOver(e) {
+        if (drag && drag.active) return;
+        if (gut.contains(e.target)) return;
+        const be = blockOf(e.target);
+        if (be && !be.classList.contains('pse-hide') && (be.dataset.id !== gutId || gut.dataset.on !== '1')) placeGutter(be);
+    }
+    function onRootLeave() {
+        if (drag && drag.active) return;
+        const f = blockOf(document.activeElement);
+        if (f && !f.classList.contains('pse-hide')) placeGutter(f); else hideGutter();
+    }
+    function onFocusIn(e) {
+        const be = blockOf(e.target);
+        if (be) { focusId = be.dataset.id; root.dataset.focus = '1'; if (!gut.contains(e.target)) placeGutter(be); }
+        else if (!ms.contains(e.target) && !gut.contains(e.target) && !cm.contains(e.target) && !fmt.contains(e.target) && !menu.contains(e.target)) { delete root.dataset.focus; }
+    }
+    function onFocusOut(e) {
+        const next = e.relatedTarget;
+        if (!next || !root.contains(next)) { setTimeout(() => { if (!destroyed && !root.contains(document.activeElement)) delete root.dataset.focus; }, 0); }
+    }
+
+    /* ---------- block context menu + "turn into" */
+    function openCm(be, anchor, turnOnly) {
+        closeMenu(); closeCm();
+        const b = blocks[byId(be.dataset.id)];
+        if (!b) return;
+        cmState = {id: b.id, turnOnly: !!turnOnly};
+        cm.textContent = '';
+        const cur = typeKey(b);
+        if (b.type !== 'table' || !turnOnly) {
+            const h = el('div', 'pse-cm-h'); h.textContent = '전환'; cm.append(h);
+            const grid = el('div', 'pse-cm-turn');
+            TURN_ITEMS.forEach((t) => {
+                const o = el('button', 'pse-cm-t', {type: 'button', role: 'menuitem', 'data-act': 'cm-turn', 'data-k': t.k, 'aria-pressed': t.k === cur ? 'true' : 'false'});
+                const ic = el('span', 'pse-ico'); ic.textContent = t.ico;
+                const s = el('span'); s.textContent = t.label;
+                o.append(ic, s); grid.append(o);
+            });
+            cm.append(grid);
+        }
+        if (!turnOnly) {
+            cm.append(el('div', 'pse-cm-sep'));
+            const item = (label, act, hint, cls) => {
+                const o = el('button', 'pse-cm-i' + (cls ? ' ' + cls : ''), {type: 'button', role: 'menuitem', 'data-act': act});
+                const s = el('span'); s.textContent = label; o.append(s);
+                if (hint) { const k = el('kbd'); k.textContent = hint; o.append(k); }
+                cm.append(o);
+            };
+            item('복제', 'cm-dup', 'Ctrl+D');
+            item('위로 이동', 'cm-up', 'Alt+↑');
+            item('아래로 이동', 'cm-down', 'Alt+↓');
+            cm.append(el('div', 'pse-cm-sep'));
+            item('삭제', 'cm-del', 'Del', 'pse-cm-danger');
+        }
+        cm.hidden = false;
+        const rr = root.getBoundingClientRect(), w = cm.offsetWidth, h = cm.offsetHeight;
+        let left = anchor.left - rr.left, top = anchor.bottom - rr.top + 4;
+        if (anchor.bottom + h + 8 > innerHeight && anchor.top - h - 8 > 0) top = anchor.top - rr.top - h - 4;
+        left = Math.max(0, Math.min(left, rr.width - w));
+        cm.style.left = left + 'px'; cm.style.top = top + 'px';
+        const first = cm.querySelector('button');
+        if (first && !turnOnly) first.focus({preventScroll: true});
+    }
+    function closeCm(refocus) {
+        if (cm.hidden) { cmState = null; return; }
+        const id = cmState && cmState.id;
+        cm.hidden = true; cmState = null;
+        if (refocus && id) { const be = blockElById(id); const c = be && (contentOf(be) || be.querySelector('.pse-td')); if (c) c.focus({preventScroll: true}); }
+    }
+    function cmKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); closeCm(true); return; }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            const list = [].slice.call(cm.querySelectorAll('button')), i = list.indexOf(document.activeElement);
+            const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+            list[(i + step + list.length) % list.length].focus();
+        }
+    }
+    function cmAct(act, k) {
+        const id = cmState && cmState.id;
+        closeCm(false);
+        const index = byId(id);
+        if (index < 0) return;
+        if (act === 'cm-turn') convert(index, k);
+        else if (act === 'cm-dup') duplicate(index);
+        else if (act === 'cm-up') moveUnit(index, -1);
+        else if (act === 'cm-down') moveUnit(index, 1);
+        else if (act === 'cm-del') removeBlock(index, true);
+    }
+
+    /* ---------- pointer drag & drop from the ⋮⋮ handle */
+    function onPointerDown(e) {
+        const h = e.target.closest ? e.target.closest('.pse-handle') : null;
+        if (!h || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (!gutId) return;
+        drag = {id: gutId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, active: false, slot: -1, raf: 0, pid: e.pointerId};
+        try { h.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointers */ }
+        document.addEventListener('pointermove', onDragMove);
+        document.addEventListener('pointerup', onDragEnd);
+        document.addEventListener('pointercancel', onDragEnd);
+    }
+    function dragStart() {
+        const from = byId(drag.id);
+        if (from < 0) { endDrag(); return; }
+        drag.active = true;
+        drag.from = from; drag.count = unitSize(from);
+        closeCm(false); closeMenu(); fmt.hidden = true;
+        hideGutter();
+        root.classList.add('pse-dragging');
+        for (let i = from; i < from + drag.count; i++) { const e = blockEl(blocks[i]); if (e) e.classList.add('pse-drag-src'); }
+        dragLoop();
+    }
+    function dragSlot() {
+        let best = blocks.length, line = null;
+        const sr = stage.getBoundingClientRect();
+        for (let i = 0; i < blocks.length; i++) {
+            if (i >= drag.from && i < drag.from + drag.count) continue;
+            const be = blockEl(blocks[i]);
+            if (!be || be.classList.contains('pse-hide')) continue;
+            const r = be.getBoundingClientRect();
+            if (drag.y < r.top + r.height / 2) { best = i; line = {y: r.top - sr.top, be}; break; }
+            line = {y: r.bottom - sr.top, be, after: true};
+        }
+        return {slot: best, line};
+    }
+    function dragPaint() {
+        const s = dragSlot();
+        drag.slot = s.slot;
+        if (!s.line) { drop.hidden = true; return; }
+        const row = s.line.be.querySelector('.pse-row,.pse-tw') || s.line.be, rr = row.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+        drop.hidden = false;
+        drop.style.top = (s.line.y - 1) + 'px';
+        drop.style.left = (rr.left - sr.left) + 'px';
+        drop.style.width = Math.max(40, sr.right - rr.left) + 'px';
+    }
+    function dragLoop() {
+        if (!drag || !drag.active) return;
+        const edge = 56;
+        if (drag.y < edge) scrollBy(0, -Math.ceil((edge - drag.y) / 4));
+        else if (drag.y > innerHeight - edge) scrollBy(0, Math.ceil((drag.y - (innerHeight - edge)) / 4));
+        dragPaint();
+        drag.raf = requestAnimationFrame(dragLoop);
+    }
+    function onDragMove(e) {
+        if (!drag) return;
+        drag.x = e.clientX; drag.y = e.clientY;
+        if (!drag.active && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) dragStart();
+        if (drag.active) e.preventDefault();
+    }
+    function endDrag() {
+        document.removeEventListener('pointermove', onDragMove);
+        document.removeEventListener('pointerup', onDragEnd);
+        document.removeEventListener('pointercancel', onDragEnd);
+        if (drag && drag.raf) cancelAnimationFrame(drag.raf);
+        root.classList.remove('pse-dragging');
+        canvas.querySelectorAll('.pse-drag-src').forEach((n) => n.classList.remove('pse-drag-src'));
+        drop.hidden = true;
+        drag = null;
+    }
+    function onDragEnd(e) {
+        if (!drag) return;
+        const d = drag, wasActive = d.active;
+        if (wasActive) { drag.y = e.clientY; dragPaint(); }
+        const slot = d.slot, from = d.from, count = d.count;
+        endDrag();
+        if (wasActive && e.type === 'pointerup') {
+            if (slot >= 0) { const ins = moveGroup(from, count, slot); if (ins >= 0) { const be = blockEl(blocks[ins]); if (be) placeGutter(be); } }
+        } else if (!wasActive && e.type === 'pointerup') {
+            const be = blockElById(d.id);
+            if (cmState && cmState.id === d.id && !cmState.turnOnly) closeCm(false);
+            else if (be) openCm(be, gutHandle.getBoundingClientRect(), false);
+        }
+    }
+
     /* ---------- floating format bar */
     function selectionInEditor() {
         const sel = getSelection();
@@ -468,16 +796,25 @@ function mount(container, opts) {
         const content = host && host.closest('.pse-c');
         return content && canvas.contains(content) ? {range: r, content} : null;
     }
+    function fmtState(s) {
+        const host = s.range.commonAncestorContainer.nodeType === 1 ? s.range.commonAncestorContainer : s.range.commonAncestorContainer.parentElement;
+        let bold = false, italic = false;
+        try { bold = document.queryCommandState('bold'); italic = document.queryCommandState('italic'); } catch (e) { /* unsupported */ }
+        const set = (b, v) => { const x = v ? 'true' : 'false'; if (b.getAttribute('aria-pressed') !== x) b.setAttribute('aria-pressed', x); };
+        set(fbBold, bold); set(fbItalic, italic);
+        set(fbCode, !!(host && host.closest('code'))); set(fbLink, !!(host && host.closest('a')));
+    }
     function updateFmt() {
         rafSel = 0;
         if (destroyed || mode !== 'visual') return;
         if (!linkRow.hidden && document.activeElement === linkInput) return;
         const s = selectionInEditor();
-        if (!s) { if (linkRow.hidden) fmt.hidden = true; return; }
+        if (!s) { if (linkRow.hidden && cm.hidden) fmt.hidden = true; return; }
         const r = s.range.getBoundingClientRect(), rr = root.getBoundingClientRect();
         if (!r.width && !r.height) { fmt.hidden = true; return; }
         fmt.hidden = false;
-        const w = fmt.offsetWidth || 220;
+        fmtState(s);
+        const w = fmt.offsetWidth || 260;
         fmt.style.left = Math.max(0, Math.min(r.left - rr.left + r.width / 2 - w / 2, rr.width - w)) + 'px';
         fmt.style.top = Math.max(0, r.top - rr.top - fmt.offsetHeight - 8) + 'px';
     }
@@ -489,6 +826,7 @@ function mount(container, opts) {
             const text = s.range.toString();
             document.execCommand(inCode ? 'insertText' : 'insertHTML', false, inCode ? text : '<code>' + MD.escapeHtml(text) + '</code>');
         } else document.execCommand(kind, false, null);
+        onSelection();
     }
     function openLink() {
         const s = selectionInEditor();
@@ -505,9 +843,9 @@ function mount(container, opts) {
         fmt.style.left = Math.max(0, Math.min(r.left - rr.left, rr.width - w)) + 'px';
         fmt.style.top = Math.max(0, r.top - rr.top - fmt.offsetHeight - 8) + 'px';
     }
-    function closeLink(restore) {
+    function closeLink(restoreSel) {
         linkRow.hidden = true; fmtButtons.hidden = false;
-        if (restore && savedRange) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(savedRange); }
+        if (restoreSel && savedRange) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(savedRange); }
         savedRange = null;
         onSelection();
     }
@@ -527,13 +865,15 @@ function mount(container, opts) {
     /* ---------- modes */
     function setMode(next) {
         if (next === mode) return;
-        closeMenu(); fmt.hidden = true;
+        closeMenu(); closeCm(false); fmt.hidden = true; hideGutter();
         if (next === 'raw') {
             raw.value = serialize();
             mode = 'raw';
         } else {
+            const keep = blocks.filter((b) => b.open === false).map((b) => norm(MD.stripInline(b.text)));
             blocks = fromParsed(MD.parseMarkdown(raw.value));
             if (!blocks.length) blocks.push(newBlock('p', ''));
+            if (keep.length) blocks.forEach((b) => { if (isToggleType(b.type) && keep.indexOf(norm(MD.stripInline(b.text))) >= 0) b.open = false; });
             mode = 'visual';
             renderAll();
         }
@@ -542,6 +882,7 @@ function mount(container, opts) {
         tabR.setAttribute('aria-selected', mode === 'raw' ? 'true' : 'false');
         if (mode === 'raw') raw.focus({preventScroll: true});
         undo = []; redo = [];
+        if (opts.onMode) opts.onMode(mode);
     }
     function setMarkdown(md, silent) {
         blocks = fromParsed(MD.parseMarkdown(md));
@@ -557,6 +898,7 @@ function mount(container, opts) {
         const be = blockOf(e.target);
         if (!be) return;
         if (composing || e.isComposing) return;
+        hideGutter();
         handleEdit(be, e);
     }
     function handleEdit(be, e) {
@@ -577,6 +919,7 @@ function mount(container, opts) {
                 return;
             }
         }
+        inlineShortcut(c, e);
         syncModel(be);
         if (b.type === 'p' && b.text === '/' && !menuState) openMenu(be, true);
         else if (menuState && menuState.id === b.id) {
@@ -596,7 +939,12 @@ function mount(container, opts) {
             if (k === 'y') { e.preventDefault(); doUndo(false); return; }
             if (k === 'b' || k === 'i') { e.preventDefault(); if (selectionInEditor() || blockOf(e.target)) document.execCommand(k === 'b' ? 'bold' : 'italic'); return; }
             if (k === 'k') { e.preventDefault(); openLink(); return; }
+            if (k === 'd') {
+                const be = blockOf(e.target);
+                if (be) { e.preventDefault(); duplicate(byId(be.dataset.id)); return; }
+            }
         }
+        if (cmState && cm.contains(e.target)) { cmKey(e); return; }
         if (e.target === linkInput) {
             if (key === 'Enter') { e.preventDefault(); applyLink(false); } else if (key === 'Escape') { e.preventDefault(); closeLink(true); }
             return;
@@ -608,8 +956,18 @@ function mount(container, opts) {
         const index = byId(be.dataset.id), b = blocks[index];
         if (!b) return;
         const inCell = e.target.classList && e.target.classList.contains('pse-td');
-        if (key === 'Escape') { fmt.hidden = true; return; }
-        if (e.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) { e.preventDefault(); move(index, key === 'ArrowUp' ? -1 : 1); return; }
+        if (key === 'Escape') { fmt.hidden = true; closeCm(false); return; }
+        if (e.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) { e.preventDefault(); moveUnit(index, key === 'ArrowUp' ? -1 : 1); return; }
+        if (key === 'Tab' && !mod && !e.altKey) {
+            if (inCell) {
+                const cells = [].slice.call(be.querySelectorAll('.pse-td')), i = cells.indexOf(e.target), n = cells[i + (e.shiftKey ? -1 : 1)];
+                if (n) { e.preventDefault(); n.focus(); const r = document.createRange(); r.selectNodeContents(n); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+                return;
+            }
+            const to = b.type === 'h2' && !e.shiftKey ? 'h3' : b.type === 'h3' && e.shiftKey ? 'h2' : '';
+            if (to) { e.preventDefault(); const c = contentOf(be); convert(index, to, {caret: c ? caretOffset(c) : null}); }
+            return;
+        }
         if (inCell) {
             if (key === 'Enter') { e.preventDefault(); const cells = [].slice.call(be.querySelectorAll('.pse-td')), i = cells.indexOf(e.target); (cells[i + 1] || cells[i]).focus(); }
             return;
@@ -648,36 +1006,56 @@ function mount(container, opts) {
             else focusBlock(n.id, up ? 'end' : 'start');
         }
     }
+    function actTarget(t) {
+        const inCanvas = blockOf(t);
+        if (inCanvas) return inCanvas;
+        if (gut.contains(t)) return blockElById(gutId);
+        if (ms.contains(t)) return blockElById(focusId);
+        if (fmt.contains(t)) { const s = selectionInEditor(); return s ? blockOf(s.content) : blockElById(focusId); }
+        return null;
+    }
     function onClick(e) {
         const t = e.target.closest ? e.target.closest('[data-act]') : null;
-        if (!t || !(root.contains(t) || tabs.contains(t))) return;
+        if (!t) {
+            if ((e.target === canvas || e.target === stage) && mode === 'visual') clickBelow(e);
+            return;
+        }
+        if (!(root.contains(t) || tabs.contains(t))) return;
         const act = t.dataset.act;
         if (act === 'mode-visual') { setMode('visual'); return; }
         if (act === 'mode-raw') { setMode('raw'); return; }
         if (act === 'pick') { pick(t.dataset.k); return; }
+        if (act.indexOf('cm-') === 0) { cmAct(act, t.dataset.k); return; }
+        if (act === 'handle') return; // handled by pointer events
+        if (act === 'fmt-turn') {
+            const be = actTarget(t);
+            if (be) openCm(be, fmt.getBoundingClientRect(), true);
+            return;
+        }
         if (act.indexOf('fmt-') === 0) {
             if (act === 'fmt-link') openLink(); else if (act === 'fmt-link-ok') applyLink(false); else if (act === 'fmt-link-off') applyLink(true); else format(act.slice(4));
             return;
         }
-        if (act === 'addend') {
-            const last = blocks[blocks.length - 1];
-            if (last && last.type === 'p' && !last.text) { focusBlock(last.id, 'start'); return; }
-            const nb = insertAfter(blocks.length - 1, newBlock('p', ''), 'start');
-            openMenu(blockEl(nb), false);
-            return;
-        }
-        const be = blockOf(t);
+        const be = actTarget(t);
         if (!be) return;
         const index = byId(be.dataset.id), b = blocks[index];
         if (!b) return;
-        if (act === 'up') move(index, -1);
-        else if (act === 'down') move(index, 1);
+        if (act === 'up') moveUnit(index, -1);
+        else if (act === 'down') moveUnit(index, 1);
         else if (act === 'del') removeBlock(index, true);
-        else if (act === 'add') { const nb = insertAfter(index, newBlock('p', ''), 'start'); openMenu(blockEl(nb), false); }
-        else if (act === 'chev') {
-            b.open = b.open === false;
-            t.setAttribute('aria-expanded', b.open === false ? 'false' : 'true');
-            applyCollapse();
+        else if (act === 'turn') openCm(be, t.getBoundingClientRect(), true);
+        else if (act === 'add') {
+            const at = e.shiftKey ? index : index + unitSize(index);
+            const collapsed = isToggleType(b.type) && b.open === false && !e.shiftKey;
+            const nb = insertAt(at, newBlock(collapsed ? b.type : 'p', ''), 'start');
+            openMenu(blockEl(nb), false);
+        } else if (act === 'fill') {
+            const nb = insertAt(index + 1, newBlock('p', ''), 'start');
+            if (nb && opts.onOpenChange) opts.onOpenChange();
+        } else if (act === 'chev') {
+            if (b.open === false) delete b.open; else b.open = false;
+            refresh();
+            if (opts.onOpenChange) opts.onOpenChange();
         } else if (b.type === 'table') {
             pushUndo(true);
             const w = b.rows.reduce((a, r) => Math.max(a, r.length), 1);
@@ -689,6 +1067,13 @@ function mount(container, opts) {
             replaceBlockEl(b);
             changed();
         }
+    }
+    /** clicking the empty space below the last block puts the caret in a trailing empty paragraph (like Notion) */
+    function clickBelow(e) {
+        const last = blocks[blocks.length - 1], le = last && blockEl(last);
+        if (!le || e.clientY < le.getBoundingClientRect().bottom) return;
+        if (last.type === 'p' && !last.text.trim()) { focusBlock(last.id, 'start'); return; }
+        insertAt(blocks.length, newBlock('p', ''), 'start');
     }
     function onPaste(e) {
         const be = blockOf(e.target);
@@ -724,8 +1109,12 @@ function mount(container, opts) {
     const onCompStart = () => { composing = true; };
     const onCompEnd = (e) => { composing = false; const be = blockOf(e.target); if (be) handleEdit(be, null); };
     const onMouseDownFmt = (e) => { if (!e.target.closest('.pse-link-input')) e.preventDefault(); };
-    function onFocusOut(e) { if (menuState && e.relatedTarget && menu.contains(e.relatedTarget)) return; }
-    const onDocDown = (e) => { if (!menuState || menu.contains(e.target)) return; const be = e.target.closest && e.target.closest('.pse-b'); if (!be || be.dataset.id !== menuState.id) closeMenu(); };
+    const onDocDown = (e) => {
+        if (menuState && !menu.contains(e.target)) { const be = e.target.closest && e.target.closest('.pse-b'); if (!be || be.dataset.id !== menuState.id) closeMenu(); }
+        if (cmState && !cm.contains(e.target) && !(e.target.closest && e.target.closest('.pse-handle,.pse-fb-turn,.pse-mb-turn'))) closeCm(false);
+    };
+    const vv = window.visualViewport;
+    const onViewport = () => { if (vv && !destroyed) ms.style.bottom = Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px'; };
 
     root.addEventListener('input', onInput);
     root.addEventListener('keydown', onKeydown);
@@ -736,36 +1125,65 @@ function mount(container, opts) {
     root.addEventListener('compositionend', onCompEnd);
     root.addEventListener('drop', onDrop);
     root.addEventListener('dragover', onDragover);
+    root.addEventListener('focusin', onFocusIn);
     root.addEventListener('focusout', onFocusOut);
+    root.addEventListener('mouseover', onOver);
+    root.addEventListener('mouseleave', onRootLeave);
+    root.addEventListener('pointerdown', onPointerDown);
     fmt.addEventListener('mousedown', onMouseDownFmt);
     menu.addEventListener('mousedown', (e) => e.preventDefault());
+    ms.addEventListener('mousedown', (e) => e.preventDefault());
+    cm.addEventListener('mousedown', (e) => { if (!cm.querySelector('.pse-cm-i')) e.preventDefault(); });
     document.addEventListener('selectionchange', onSelection);
     document.addEventListener('mousedown', onDocDown);
+    if (vv) { vv.addEventListener('resize', onViewport); vv.addEventListener('scroll', onViewport); }
 
     /* ---------- init */
     const startMd = opts.markdown != null ? opts.markdown : raw.value;
     blocks = fromParsed(MD.parseMarkdown(startMd));
     if (!blocks.length) blocks.push(newBlock('p', ''));
+    if (opts.initialOpen) opts.initialOpen(blocks);
     root.dataset.mode = 'visual';
     tabV.setAttribute('aria-selected', 'true'); tabR.setAttribute('aria-selected', 'false');
     raw.value = startMd;
     renderAll();
 
+    const blockSummary = () => blocks.map((b) => ({type: b.type, text: b.text || '', open: b.open !== false, ordered: !!b.ordered}));
     return {
         root, canvas, raw,
         getMarkdown, setMarkdown, setMode,
         getMode: () => mode,
         blockCount: () => blocks.length,
-        focus() { if (mode === 'raw') raw.focus(); else if (blocks[0]) focusBlock(blocks[0].id, 'start'); },
+        getBlocks: blockSummary,
+        blockEl: (i) => blocks[i] ? blockEl(blocks[i]) : null,
+        allOpen, setAllOpen,
+        /** [{text, open}] for every ##/### block, in order (used to carry toggle state back to the read view) */
+        getOpenStates: () => blocks.filter((b) => isToggleType(b.type)).map((b) => ({text: norm(MD.stripInline(b.text)), open: b.open !== false})),
+        revealIndex(i) {
+            const b = blocks[i]; if (!b) return;
+            const be = blockEl(b);
+            if (be && be.classList.contains('pse-hide')) expandFor(i);
+            const e2 = blockEl(b); if (e2) e2.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+        },
+        focusIndex: () => { const be = blockOf(document.activeElement); return be ? byId(be.dataset.id) : -1; },
+        caretAt(i, off) { const b = blocks[i]; if (b && b.type !== 'table') focusBlock(b.id, off >= 0 ? off : 'end', true); },
+        cellAt(i, cell, off) {
+            const be = blocks[i] && blockEl(blocks[i]); if (!be) return;
+            const td = be.querySelectorAll('.pse-td')[Math.max(0, cell)]; if (!td) return;
+            td.focus({preventScroll: true}); setCaretOffset(td, off >= 0 ? off : td.textContent.length);
+        },
+        focus(noScroll) { if (mode === 'raw') raw.focus({preventScroll: !!noScroll}); else if (blocks[0]) focusBlock(blocks[0].id, 'start', noScroll); },
         isDirty: () => dirtyFlag,
         clearDirty() { dirtyFlag = false; },
         undo: () => doUndo(true), redo: () => doUndo(false),
         writeBackup,
         destroy() {
             destroyed = true;
+            endDrag();
             clearTimeout(burstT); clearTimeout(backupT); cancelAnimationFrame(rafSel);
             document.removeEventListener('selectionchange', onSelection);
             document.removeEventListener('mousedown', onDocDown);
+            if (vv) { vv.removeEventListener('resize', onViewport); vv.removeEventListener('scroll', onViewport); }
             tabs.remove();
             if (opts.textarea) { raw.classList.remove('pse-raw'); container.parentNode && container.parentNode.insertBefore(raw, container.nextSibling); }
             root.remove();
@@ -818,21 +1236,28 @@ function nodeTo(parent, node) {
         parent.append(sec);
     }
 }
-/** Rebuild header text, jump pills, outline body and reference list inside #pre-read. */
+/** Rebuild title, property rows, jump pills, outline body and reference list inside #pre-read. */
 function renderRead(read, s) {
     const head = read.querySelector('.pre-detail-head');
     if (head) {
-        const eyebrowText = [s.semester_label, s.seminar_date, s.author].filter(Boolean).join(' · ');
-        let eb = head.querySelector('.pre-eyebrow');
-        if (eyebrowText) { if (!eb) { eb = el('p', 'pre-eyebrow'); head.prepend(eb); } eb.textContent = eyebrowText; } else if (eb) eb.remove();
+        head.querySelectorAll('.pre-eyebrow,.pre-edition').forEach((n) => n.remove());
         const title = head.querySelector('.pre-title'); if (title) title.textContent = s.title;
-        let ed = head.querySelector('.pre-edition');
-        if (s.edition_note) { if (!ed) { ed = el('p', 'pre-edition'); title.after(ed); } ed.textContent = s.edition_note; } else if (ed) ed.remove();
+        const rows = ['author', 'semester_label', 'seminar_date', 'edition_note'].filter((k) => s[k]);
+        let dl = head.querySelector('.pre-props');
+        if (rows.length) {
+            if (!dl) { dl = el('dl', 'pre-props', {'aria-label': '자료 정보'}); title.after(dl); }
+            dl.textContent = '';
+            rows.forEach((k) => {
+                const row = el('div', 'pre-prop', {'data-k': k}), dt = el('dt'), dd = el('dd');
+                dt.innerHTML = propIcon(k); dt.append(document.createTextNode(PROP_LABEL[k])); dd.textContent = s[k];
+                row.append(dt, dd); dl.append(row);
+            });
+        } else if (dl) dl.remove();
     }
     read.querySelectorAll('.pre-readbar,.pre-body,.pre-refs,.pre-draft-note').forEach((n) => n.remove());
     const outline = s.outline || [];
     if (s.is_published === false) {
-        const note = el('p', 'pre-edition pre-draft-note'); note.textContent = '비공개(초안) 상태예요. 공개로 바꾸기 전에는 회원에게 보이지 않고, 새로고침하면 이 주소가 열리지 않아요.';
+        const note = el('p', 'pre-draft-note'); note.textContent = '비공개(초안) 상태예요. 공개로 바꾸기 전에는 회원에게 보이지 않고, 새로고침하면 이 주소가 열리지 않아요.';
         read.append(note);
     }
     if (outline.length) {
@@ -852,60 +1277,157 @@ function renderRead(read, s) {
     }
 }
 
+/* ------------------------------------------- read view <-> editor block mapping */
+const READ_SEL = '.pre-group-title,.pre-toggle-title,.pre-p,.pre-ul li,.pre-quote,.pre-table';
+function readKind(n) {
+    const c = n.classList;
+    return c.contains('pre-group-title') ? 'h' : c.contains('pre-toggle-title') ? 'h' : c.contains('pre-p') ? 'p' : c.contains('pre-quote') ? 'quote' : c.contains('pre-table') ? 'table' : 'li';
+}
+/** For each editable element of the read view find the flat block it was rendered from (or -1). */
+function alignRead(els, blocks) {
+    const out = [];
+    let j = 0;
+    for (const n of els) {
+        const kind = readKind(n), txt = kind === 'table' ? '' : norm(n.textContent);
+        const ok = (b) => kind === 'h' ? b.type.charAt(0) === 'h' : b.type === kind;
+        let hit = -1;
+        for (let k = j; k < blocks.length; k++) { if (ok(blocks[k]) && (kind === 'table' || norm(MD.stripInline(blocks[k].text)) === txt)) { hit = k; break; } }
+        if (hit < 0) for (let k = j; k < blocks.length; k++) { if (ok(blocks[k])) { hit = k; break; } }
+        out.push(hit);
+        if (hit >= 0) j = hit + 1;
+    }
+    return out;
+}
+function captureRead(read, entry) {
+    const els = [].slice.call(read.querySelectorAll(READ_SEL));
+    const toggles = [].slice.call(read.querySelectorAll('details.pre-toggle')).map((d) => {
+        const t = d.querySelector(':scope > summary .pre-toggle-title');
+        return {text: norm(t ? t.textContent : ''), open: d.open};
+    });
+    const cap = {scrollY: entry.scrollY != null ? entry.scrollY : window.scrollY, els, toggles, kind: '', ord: -1, key: '', cell: -1, offset: entry.offset != null ? entry.offset : -1, anchorTop: null, anchor: ''};
+    const hit = entry.target && read.contains(entry.target) ? entry.target : null;
+    if (hit) {
+        let node = hit;
+        if (hit.matches('.pre-title')) { cap.kind = 'title'; cap.anchor = 'title'; }
+        else if (hit.matches('.pre-prop')) { cap.kind = 'prop'; cap.key = hit.dataset.k; cap.anchor = 'prop'; }
+        else {
+            if (hit.tagName === 'TD') { node = hit.closest('.pre-table'); cap.cell = [].indexOf.call(node.querySelectorAll('td'), hit); }
+            cap.ord = els.indexOf(node);
+            if (cap.ord >= 0) { cap.kind = 'block'; cap.anchor = 'block'; }
+        }
+        cap.anchorTop = entry.top != null ? entry.top : hit.getBoundingClientRect().top;
+        cap.anchorOrd = cap.ord;
+    } else {
+        // plain "편집하기": keep the first block that is on screen where it is
+        for (let i = 0; i < els.length; i++) {
+            const r = els[i].getBoundingClientRect();
+            if (r.bottom > 8) { if (r.top < innerHeight) { cap.anchor = 'block'; cap.anchorOrd = i; cap.anchorTop = r.top; } break; }
+        }
+    }
+    return cap;
+}
+function applyOpenToBlocks(blocks, toggles) {
+    let t = 0;
+    for (const b of blocks) {
+        if (!isToggleType(b.type)) continue;
+        const key = norm(MD.stripInline(b.text));
+        for (let k = t; k < toggles.length; k++) {
+            if (toggles[k].text === key) { if (!toggles[k].open) b.open = false; t = k + 1; break; }
+        }
+    }
+}
+function applyOpenToRead(read, states) {
+    const list = [].slice.call(read.querySelectorAll('details.pre-toggle'));
+    let t = 0;
+    for (const s of states) {
+        for (let k = t; k < list.length; k++) {
+            const ti = list[k].querySelector(':scope > summary .pre-toggle-title');
+            if (ti && norm(ti.textContent) === s.text) { list[k].open = s.open; t = k + 1; break; }
+        }
+    }
+}
+
 /* ------------------------------------------------------------ inline editor */
 function mountInline(detail, ctx) {
     const read = ctx.read, m = ctx.material;
+    const cap = captureRead(read, ctx.entry || {});
     const state = {id: m.id || '', slug: m.slug, source: m.source, title: m.title, author: m.author || '', semester: m.semester || '',
         semester_label: m.semester_label || '', seminar_date: m.seminar_date || '', edition_note: m.edition_note || '',
         is_published: m.source === 'archive' ? true : m.is_published !== false, seminar_week_id: m.seminar_week_id || '',
         outline: null, references: null, saved: false};
+    let autoOn = true, pubOn = state.is_published;
     const wrap = el('div', 'pse-inline');
+
+    /* quiet 40px top bar */
     const top = el('div', 'pse-top', {role: 'toolbar', 'aria-label': '편집 도구'});
-    const pill = el('span', 'pse-pill', {role: 'status', 'aria-live': 'polite'});
-    pill.textContent = '저장됨';
-    const modeHost = el('div', 'pse-modehost');
-    const pub = el('label', 'pse-pub');
-    const pubBox = el('input', null, {type: 'checkbox'});
-    pubBox.checked = state.is_published;
-    const pubText = el('span'); pubText.textContent = '공개';
-    pub.append(pubBox, pubText);
-    if (state.source === 'archive') pub.hidden = true;
-    const auto = el('label', 'pse-pub');
-    const autoBox = el('input', null, {type: 'checkbox'}); autoBox.checked = true;
-    const autoText = el('span'); autoText.textContent = '자동저장';
-    auto.append(autoBox, autoText);
-    const save = btn('pse-btn pse-primary', '저장 (Ctrl+S)', 'save');
-    const exit = btn('pse-btn', '편집 종료', 'exit');
-    top.append(pill, modeHost, auto, pub, save, exit);
-    const title = el('input', 'pse-title', {type: 'text', 'aria-label': '도서 제목', placeholder: '도서 제목', maxlength: '300'});
-    title.value = state.title;
-    const meta = el('div', 'pse-meta');
-    const field = (label, key, type, ph) => {
-        const l = el('label', 'pse-f'); const t = el('span'); t.textContent = label;
-        const i = el('input', null, {type: type || 'text', placeholder: ph || '', 'data-k': key}); i.value = state[key] || '';
-        l.append(t, i); meta.append(l); return i;
+    const status = el('button', 'pse-status', {type: 'button', 'data-act': 'save', title: '지금 저장 (Ctrl+S)', role: 'status', 'aria-live': 'polite', 'data-k': 'saved'});
+    const dot = el('span', 'pse-dot', {'aria-hidden': 'true'});
+    const statusText = el('span', 'pse-status-text'); statusText.textContent = '저장됨';
+    status.append(dot, statusText);
+    const toggleAll = btn('pse-tbtn', '모두 펼치기', 'toggle-all');
+    const spacer = el('span', 'pse-sp');
+    const modeBtn = btn('pse-tbtn', '마크다운', 'mode', '마크다운 원문으로 편집');
+    modeBtn.setAttribute('aria-pressed', 'false');
+    const more = el('div', 'pse-more');
+    const moreBtn = btn('pse-tbtn pse-tbtn-ico', '···', 'more', '더보기');
+    moreBtn.setAttribute('aria-haspopup', 'menu'); moreBtn.setAttribute('aria-expanded', 'false');
+    const pop = el('div', 'pse-pop', {role: 'menu', 'aria-label': '편집 옵션'});
+    pop.hidden = true;
+    const popItem = (label, act, hint) => {
+        const o = el('button', 'pse-pi', {type: 'button', role: act === 'auto' || act === 'publish' ? 'menuitemcheckbox' : 'menuitem', 'data-act': act});
+        const s = el('span', 'pse-pl'); s.textContent = label; o.append(s);
+        if (hint) { const h = el('span', 'pse-ph2'); h.textContent = hint; o.append(h); }
+        pop.append(o); return o;
     };
-    const fields = [field('저자', 'author'), field('학기', 'semester_label', 'text', '2026년 2학기'), field('세미나 날짜', 'seminar_date', 'date'), field('판본·참고 메모', 'edition_note')];
+    const autoItem = popItem('자동저장', 'auto', '켜짐');
+    const pubItem = popItem('공개', 'publish', '끄면 비공개(초안)');
+    if (state.source === 'archive') pubItem.hidden = true;
+    popItem('수동 저장', 'save', 'Ctrl+S');
+    if (ctx.adminUrl) { const a = el('a', 'pse-pi', {href: ctx.adminUrl, role: 'menuitem'}); const s = el('span', 'pse-pl'); s.textContent = '관리 페이지에서 열기'; a.append(s); pop.append(a); }
+    more.append(moreBtn, pop);
+    const exit = btn('pse-done', '완료', 'exit', '편집 끝내고 읽기 화면으로');
+    top.append(status, toggleAll, spacer, modeBtn, more, exit);
+
+    /* Notion-like title + borderless properties */
+    const head = el('header', 'pse-head');
+    const title = el('h1', 'pse-title', {contenteditable: 'plaintext-only', role: 'textbox', 'aria-label': '도서 제목', 'data-ph': '제목 없음', spellcheck: 'false'});
+    if (title.contentEditable !== 'plaintext-only') title.contentEditable = 'true';
+    title.textContent = state.title;
+    const props = el('dl', 'pse-props', {'aria-label': '자료 정보'});
+    const field = (key, type, ph) => {
+        const row = el('div', 'pse-prop', {'data-k': key}), dt = el('dt'), dd = el('dd');
+        dt.innerHTML = propIcon(key); dt.append(document.createTextNode(PROP_LABEL[key]));
+        const i = el('input', 'pse-pin', {type: type || 'text', placeholder: ph || '비어 있음', 'data-k': key, 'aria-label': PROP_LABEL[key], autocomplete: 'off'});
+        i.value = state[key] || '';
+        dd.append(i); row.append(dt, dd); props.append(row); return i;
+    };
+    const fields = [field('author'), field('semester_label', 'text', '2026년 2학기'), field('seminar_date', 'date', 'YYYY-MM-DD'), field('edition_note')];
+    head.append(title, props);
     const notice = el('div', 'pse-notice'); notice.hidden = true;
     const host = el('div', 'pse-host');
-    wrap.append(top, title, meta, notice, host);
+    const rule = el('div', 'pse-rule', {'aria-hidden': 'true'});
+    const jump = el('div', 'pre-readbar'), jumpNav = el('nav', 'pre-jump', {'aria-label': '섹션 바로가기'});
+    jump.append(jumpNav);
+    wrap.append(head, top, rule, jump, notice, host);
     detail.classList.add('pre-editing');
-    read.hidden = true;
     detail.insertBefore(wrap, read);
+    read.hidden = true;
 
     const backupKey = 'pse:backup:' + state.slug;
     let ed = null, savedFlag = false;
+    const getTitle = () => title.textContent.replace(/\s+/g, ' ').trim();
     const payload = () => {
         const markdown_body = ed.getMarkdown();
-        const t = title.value.trim();
+        const t = getTitle();
         if (!t || !markdown_body.trim()) return null;
         const p = {material_id: state.id, slug: state.id ? '' : state.slug, title: t, markdown_body,
-            is_published: state.source === 'archive' ? true : pubBox.checked};
+            is_published: state.source === 'archive' ? true : pubOn};
         fields.forEach((f) => { p[f.dataset.k] = f.value.trim(); });
         // semester code is derived server-side from the label/date unless we know one
         p.semester = p.semester_label === state.semester_label ? state.semester : '';
         return p;
     };
+    const SHORT = {saved: '저장됨', saving: '저장 중…', dirty: '수정됨', error: '저장 실패 · 다시 시도', warn: '제목과 본문이 필요해요'};
     const ctl = createAutosave({
         getPayload: payload,
         initialHash: '',
@@ -923,22 +1445,79 @@ function mountInline(detail, ctx) {
             try { localStorage.removeItem(backupKey); } catch (e) { /* ignore */ }
             if (ctx.onSaved) ctx.onSaved(state);
         },
-        onStatus: (kind, text) => { if (pill.textContent !== text) pill.textContent = text; if (pill.dataset.k !== kind) pill.dataset.k = kind; }
+        onStatus: (kind, text) => {
+            const label = SHORT[kind] || text;
+            if (statusText.textContent !== label) statusText.textContent = label;
+            if (status.dataset.k !== kind) status.dataset.k = kind;
+            status.title = text + ' · 클릭하면 지금 저장 (Ctrl+S)';
+        }
     });
     const doSave = () => ctl.saveNow();
-    ed = mount(host, {markdown: m.markdown_body || '', modeHost, backupKey, onChange: () => ctl.touch(), onSave: doSave});
+    const syncToggleAll = () => {
+        if (!ed) return;
+        const open = ed.allOpen();
+        toggleAll.textContent = open ? '모두 접기' : '모두 펼치기';
+        toggleAll.setAttribute('aria-pressed', open ? 'true' : 'false');
+    };
+    const syncMode = (mode) => {
+        const rawMode = mode === 'raw';
+        modeBtn.setAttribute('aria-pressed', rawMode ? 'true' : 'false');
+        modeBtn.title = rawMode ? '노션 편집으로 돌아가기' : '마크다운 원문으로 편집';
+        toggleAll.disabled = rawMode;
+        if (!rawMode) syncToggleAll();
+    };
+    let pillT = 0;
+    const rebuildPills = () => {
+        pillT = 0;
+        if (!ed) return;
+        const bl = ed.getBlocks(), lvl = bl.some((b) => b.type === 'h1') ? 'h1' : 'h2';
+        jumpNav.textContent = '';
+        bl.forEach((b, i) => {
+            const t = norm(MD.stripInline(b.text));
+            if (b.type !== lvl || !t) return;
+            const a = el('a', 'pre-jump-pill', {href: '#', 'data-i': String(i)});
+            a.textContent = t;
+            jumpNav.append(a);
+        });
+        jump.hidden = !jumpNav.firstChild;
+    };
+    jumpNav.addEventListener('click', (e) => {
+        const a = e.target.closest('a[data-i]');
+        if (!a) return;
+        e.preventDefault();
+        const i = +a.dataset.i, b = ed.getBlocks()[i];
+        if (b && norm(MD.stripInline(b.text)) === a.textContent) ed.revealIndex(i);
+    });
+    ed = mount(host, {markdown: m.markdown_body || '', modeHost: el('div'), backupKey, onSave: doSave,
+        onChange: () => { ctl.touch(); clearTimeout(pillT); pillT = setTimeout(rebuildPills, 400); },
+        onOpenChange: () => syncToggleAll(), onMode: syncMode,
+        initialOpen: (bl) => applyOpenToBlocks(bl, cap.toggles)});
     // baseline hash = untouched content, so opening and leaving never sends a request
     ctl.markClean(MD.hash(JSON.stringify(payload() || {})));
-    pill.textContent = '저장됨'; pill.dataset.k = 'saved';
+    statusText.textContent = '저장됨'; status.dataset.k = 'saved';
+    syncToggleAll();
+    rebuildPills();
+    const syncPop = () => {
+        autoItem.setAttribute('aria-checked', autoOn ? 'true' : 'false'); autoItem.lastChild.textContent = autoOn ? '켜짐' : '꺼짐';
+        pubItem.setAttribute('aria-checked', pubOn ? 'true' : 'false'); pubItem.lastChild.textContent = pubOn ? '공개 중 · 끄면 비공개(초안)' : '비공개(초안) · 켜면 회원에게 공개';
+    };
+    syncPop();
     const touch = () => ctl.touch();
-    [title].concat(fields).forEach((f) => f.addEventListener('input', touch));
-    pubBox.addEventListener('change', touch);
-    autoBox.addEventListener('change', () => ctl.setEnabled(autoBox.checked));
+    fields.forEach((f) => f.addEventListener('input', touch));
+    title.addEventListener('input', touch);
+    title.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const t = ((e.clipboardData && e.clipboardData.getData('text/plain')) || '').replace(/\s*\n\s*/g, ' ');
+        if (t) document.execCommand('insertText', false, t);
+    });
     title.addEventListener('keydown', (e) => {
         if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSave(); }
         else if (e.key === 'Enter' && !isComposingKey(e)) { e.preventDefault(); ed.focus(); }
     });
-    meta.addEventListener('keydown', (e) => { if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSave(); } });
+    props.addEventListener('keydown', (e) => {
+        if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSave(); }
+        else if (e.key === 'Enter' && !isComposingKey(e) && e.target.tagName === 'INPUT') { e.preventDefault(); const i = fields.indexOf(e.target); if (fields[i + 1]) fields[i + 1].focus(); else ed.focus(); }
+    });
 
     try {
         const b = JSON.parse(localStorage.getItem(backupKey) || 'null');
@@ -953,17 +1532,37 @@ function mountInline(detail, ctx) {
     } catch (e) { /* corrupt backup */ }
 
     const onBeforeUnload = (e) => { if (ctl.state.dirty) { ed.writeBackup(); e.preventDefault(); e.returnValue = ''; } };
-    const onHide = () => { if (document.visibilityState === 'hidden' && ctl.state.dirty) { ed.writeBackup(); if (autoBox.checked) ctl.flush(); } };
+    const onHide = () => { if (document.visibilityState === 'hidden' && ctl.state.dirty) { ed.writeBackup(); if (autoOn) ctl.flush(); } };
     window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('visibilitychange', onHide);
+
+    /* ---- popover menu */
+    const closePop = () => { if (!pop.hidden) { pop.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); } };
+    const onDocDownTop = (e) => { if (!more.contains(e.target)) closePop(); };
+    document.addEventListener('mousedown', onDocDownTop);
+    const onScrollTop = () => { const st = top.getBoundingClientRect().top <= 0.5; if (top.hasAttribute('data-stuck') !== st) top.toggleAttribute('data-stuck', st); };
+    window.addEventListener('scroll', onScrollTop, {passive: true});
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); closePop(); moreBtn.focus(); } });
 
     function teardown() {
         window.removeEventListener('beforeunload', onBeforeUnload);
         document.removeEventListener('visibilitychange', onHide);
-        ctl.cancel(); ed.destroy(); wrap.remove();
+        document.removeEventListener('mousedown', onDocDownTop);
+        window.removeEventListener('scroll', onScrollTop);
+        ctl.cancel(); clearTimeout(pillT);
+        const states = ed.getOpenStates(), snap = ed.getBlocks(), fi = ed.focusIndex();
+        const fe = fi >= 0 ? ed.blockEl(fi) : null, ftop = fe ? fe.getBoundingClientRect().top : null, sy = window.scrollY;
+        ed.destroy(); wrap.remove();
         detail.classList.remove('pre-editing');
         read.hidden = false;
         if (savedFlag && state.outline) { renderRead(read, state); if (ctx.onRendered) ctx.onRendered(state); }
+        applyOpenToRead(read, states);
+        detail.dispatchEvent(new Event('toggle'));
+        window.scrollTo(0, sy);
+        if (fi >= 0 && ftop != null) {
+            const els = [].slice.call(read.querySelectorAll(READ_SEL)), map = alignRead(els, snap), k = map.indexOf(fi);
+            if (k >= 0) window.scrollBy(0, els[k].getBoundingClientRect().top - ftop);
+        }
     }
     async function leave() {
         exit.disabled = true;
@@ -976,11 +1575,55 @@ function mountInline(detail, ctx) {
     }
     wrap.addEventListener('click', (e) => {
         const t = e.target.closest('[data-act]');
-        if (!t) return;
-        if (t.dataset.act === 'save') doSave();
-        else if (t.dataset.act === 'exit') leave();
+        if (!t || !top.contains(t)) return;
+        const act = t.dataset.act;
+        if (act !== 'more' && act !== 'auto' && act !== 'publish') closePop();
+        if (act === 'save') doSave();
+        else if (act === 'exit') leave();
+        else if (act === 'toggle-all') { ed.setAllOpen(!ed.allOpen()); syncToggleAll(); }
+        else if (act === 'mode') ed.setMode(ed.getMode() === 'raw' ? 'visual' : 'raw');
+        else if (act === 'more') { const open = pop.hidden; pop.hidden = !open; moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { const f = pop.querySelector('button:not([hidden]),a'); if (f) f.focus(); } }
+        else if (act === 'auto') { autoOn = !autoOn; ctl.setEnabled(autoOn); syncPop(); }
+        else if (act === 'publish') { pubOn = !pubOn; syncPop(); ctl.touch(); }
     });
-    ed.focus();
+
+    /* ---- land exactly where the reader clicked: same scroll, same toggles, caret in the clicked block */
+    const blocksNow = ed.getBlocks();
+    const map = cap.els.length ? alignRead(cap.els, blocksNow) : [];
+    const anchorEl = () => {
+        if (cap.anchor === 'title') return title;
+        if (cap.anchor === 'prop') { const f = fields.find((x) => x.dataset.k === cap.key); return f ? f.closest('.pse-prop') : null; }
+        const bi = cap.anchorOrd >= 0 ? map[cap.anchorOrd] : -1;
+        const be = bi >= 0 ? ed.blockEl(bi) : null;
+        return be ? (be.querySelector('.pse-row,.pse-tw') || be) : null;
+    };
+    const land = () => {
+        window.scrollTo(0, cap.scrollY);
+        const a = cap.anchorTop != null ? anchorEl() : null;
+        if (!a) return;
+        let d = a.getBoundingClientRect().top - cap.anchorTop;
+        if (Math.abs(d) <= 0.5) return;
+        // the quiet edit header is shorter than the read header (no action row / jump pills):
+        // pad it so the clicked block stays exactly where it was instead of scrolling the page
+        if (d < 0 && cap.anchor === 'block' && -d <= 180) {
+            head.style.marginBottom = ((parseFloat(head.style.marginBottom) || 0) - d) + 'px';
+            d = a.getBoundingClientRect().top - cap.anchorTop;
+        }
+        if (Math.abs(d) > 0.5) window.scrollBy(0, d);
+    };
+    if (cap.kind === 'title') {
+        title.focus({preventScroll: true});
+        const sel = getSelection(), r = document.createRange(), tn = title.firstChild;
+        if (tn) { r.setStart(tn, Math.min(cap.offset >= 0 ? cap.offset : tn.nodeValue.length, tn.nodeValue.length)); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
+    } else if (cap.kind === 'prop') {
+        const f = fields.find((x) => x.dataset.k === cap.key);
+        if (f) { f.focus({preventScroll: true}); try { const o = cap.offset >= 0 ? cap.offset : f.value.length; f.setSelectionRange(o, o); } catch (e) { /* date inputs have no caret */ } }
+    } else if (cap.kind === 'block') {
+        const bi = map[cap.ord];
+        if (bi >= 0) { if (blocksNow[bi].type === 'table') ed.cellAt(bi, cap.cell, cap.offset); else ed.caretAt(bi, cap.offset); }
+    } else if (!cap.anchor) ed.focus(true);
+    land();
+    requestAnimationFrame(land);
     return {state, editor: ed, autosave: ctl, save: doSave, leave, title};
 }
 
