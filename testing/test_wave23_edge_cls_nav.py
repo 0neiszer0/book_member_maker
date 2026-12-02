@@ -71,7 +71,7 @@ class AnonymousContractTests(Wave23Base):
                 self.assertEqual(r.headers["X-App-Public-Cacheable"], "anonymous-v1")
                 self.assertEqual(r.headers["Cache-Control"], PUBLIC_CC)
                 self.assertNotIn("Set-Cookie", r.headers)
-                self.assertNotIn("cookie", (r.headers.get("Vary") or "").lower())
+                self.assertNotIn("cookie", ", ".join(r.headers.getlist("Vary")).lower())
                 head = self.client.head(path)
                 self.assertEqual(head.headers.get("X-App-Public-Cacheable"), "anonymous-v1")
 
@@ -143,7 +143,7 @@ class GzipTests(Wave23Base):
         plain = self.client.get("/archive").get_data()
         r = self.client.get("/archive", headers=GZIP)
         self.assertEqual(r.headers["Content-Encoding"], "gzip")
-        self.assertIn("Accept-Encoding", r.headers["Vary"])
+        self.assertEqual(r.headers.getlist("Vary"), ["Accept-Encoding"])
         self.assertEqual(int(r.headers["Content-Length"]), len(r.data))
         self.assertEqual(gzip.decompress(r.data), plain)
         self.assertLess(len(r.data), len(plain))
