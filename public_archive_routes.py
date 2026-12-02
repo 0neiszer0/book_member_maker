@@ -35,7 +35,7 @@ def _load_json_snapshot(path: Path) -> dict[str, Any]:
 
 
 
-_INLINE = re.compile(r"\[([^]\n]+)\]\(([^)\s]+)\)|https?://[^\s<>]+|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|`([^`\n]+)`", re.I)
+_INLINE = re.compile(r"\[([^]\n]+)\]\(([^)\s]+)\)|https?://[^\s<>]+|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|`([^`\n]+)`|~~([^~\n]+)~~", re.I)
 
 
 def _parse_md_inline(text):
@@ -45,7 +45,7 @@ def _parse_md_inline(text):
         if match.start() > cursor:
             runs.append({"text": text[cursor:match.start()]})
         token = match.group(0)
-        label, href, bold, italic, code = match.groups()
+        label, href, bold, italic, code, struck = match.groups()
         if label is not None:
             runs.append({"text": label, "href": href} if re.match(r"^https?://", href, re.I) else {"text": token})
         elif token.lower().startswith(("http://", "https://")):
@@ -54,7 +54,14 @@ def _parse_md_inline(text):
             if len(url) < len(token):
                 runs.append({"text": token[len(url):]})
         else:
-            value, style = (bold, "strong") if bold is not None else ((italic, "em") if italic is not None else (code, "code"))
+            if bold is not None:
+                value, style = bold, "strong"
+            elif italic is not None:
+                value, style = italic, "em"
+            elif code is not None:
+                value, style = code, "code"
+            else:
+                value, style = struck, "del"
             runs.append({"text": value, style: True})
         cursor = match.end()
     if cursor < len(text):
@@ -140,6 +147,49 @@ def strip_editorial_colophon(markdown_text: str) -> str:
     return "\n".join(lines).rstrip() + "\n" if lines else ""
 
 
+_FENCE = re.compile(r"^(`{3,})\s*([^`\s]*)\s*$")
+_FENCE_CLOSE = re.compile(r"^`{3,}$")
+_TODO = re.compile(r"^[-*]\s+\[([ xX])\](?:\s+(.*))?$")
+_CALLOUT_KINDS = {"NOTE": "note", "INFO": "note", "TIP": "tip", "WARNING": "warning", "IMPORTANT": "warning", "CAUTION": "warning"}
+_CALLOUT = re.compile(r"^>\s?\[!(NOTE|INFO|TIP|WARNING|IMPORTANT|CAUTION)\]\s*(.*)$", re.I)
+
+
+def _is_hard_break(raw: str, line: str) -> bool:
+    """A source line ends in a CommonMark hard break: a trailing backslash or two trailing spaces."""
+    return bool(line) and (line.endswith("\\") or raw.rstrip("\r\n").endswith("  "))
+
+
+def _join_soft_lines(lines):
+    """[(text, hard)] -> text where a hard break becomes "\n" and a soft wrap becomes " "."""
+    out = []
+    for index, (text, hard) in enumerate(lines):
+        last = index == len(lines) - 1
+        if hard and not last:
+            out.append(text[:-1].rstrip() if text.endswith("\\") else text)
+            out.append("\n")
+        else:
+            out.append(text)
+            if not last:
+                out.append(" ")
+    return "".join(out)
+
+
+def _with_breaks(runs):
+    """Plain runs may carry "\n" (a hard break); split them into text + {"br": True} runs."""
+    result = []
+    for run in runs:
+        text = run.get("text") or ""
+        if "\n" not in text or len(run) > 1:
+            result.append(run)
+            continue
+        for index, part in enumerate(text.split("\n")):
+            if index:
+                result.append({"br": True})
+            if part:
+                result.append({"text": part})
+    return result
+
+
 def parse_pre_seminar_markdown(markdown_text: str) -> dict:
     original = markdown_text or ""
     markdown_text = strip_editorial_colophon(original)
@@ -154,7 +204,7 @@ def parse_pre_seminar_markdown(markdown_text: str) -> dict:
             sections.append(current)
         return current
     def runs(text):
-        result = _parse_md_inline(text)
+        result = _with_breaks(_parse_md_inline(text))
         for run in result:
             url = run.get("href")
             if url and url not in seen:
@@ -163,29 +213,68 @@ def parse_pre_seminar_markdown(markdown_text: str) -> dict:
         return result
     def flush():
         if paragraph:
-            section()["items"].append({"type": "p", "runs": runs(" ".join(paragraph))})
+            section()["items"].append({"type": "p", "runs": runs(_join_soft_lines(paragraph))})
             paragraph.clear()
-    for raw in markdown_text.splitlines():
+    lines = markdown_text.splitlines()
+    index = 0
+    while index < len(lines):
+        raw = lines[index]
         line = raw.strip()
+        index += 1
+        fence = _FENCE.match(line)
+        if fence:
+            flush()
+            body = []
+            while index < len(lines):
+                closing = lines[index].strip()
+                index += 1
+                if _FENCE_CLOSE.match(closing) and len(closing) >= len(fence.group(1)):
+                    break
+                body.append(lines[index - 1].rstrip("\r\n"))
+            while body and not body[-1].strip():
+                body.pop()
+            section()["items"].append({"type": "code", "lang": fence.group(2), "text": "\n".join(body)})
+            continue
         if line and _HR.fullmatch(line):
             flush()
+            section()["items"].append({"type": "hr"})
             continue
         heading = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", line)
+        todo = _TODO.match(line)
         item = re.match(r"^(?:[-*]\s+|\d+\.\s+)(.*)$", line)
+        callout = _CALLOUT.match(line)
         quote = re.match(r"^>\s?(.*)$", line)
         if not line:
             flush()
         elif heading:
             flush()
             heading_runs = runs(heading.group(2))
-            plain = "".join(run["text"] for run in heading_runs).strip() or heading.group(2)
+            plain = "".join(run.get("text", "") for run in heading_runs).strip() or heading.group(2)
             current = {"heading": plain, "level": min(len(heading.group(1)), 3), "items": []}
             if any(len(run) > 1 for run in heading_runs):
                 current["heading_runs"] = heading_runs
             sections.append(current)
-        elif item or quote:
+        elif todo:
             flush()
-            section()["items"].append({"type": "li" if item else "quote", "runs": runs((item or quote).group(1))})
+            section()["items"].append({"type": "todo", "checked": todo.group(1) in "xX", "runs": runs(todo.group(2) or "")})
+        elif item:
+            flush()
+            section()["items"].append({"type": "li", "runs": runs(item.group(1))})
+        elif callout:
+            flush()
+            pieces = [(callout.group(2).strip(), _is_hard_break(raw, line))]
+            while index < len(lines):
+                nxt = lines[index].strip()
+                follow = re.match(r"^>\s?(.*)$", nxt)
+                if not follow or not follow.group(1).strip() or _CALLOUT.match(nxt):
+                    break
+                pieces.append((follow.group(1).strip(), _is_hard_break(lines[index], nxt)))
+                index += 1
+            section()["items"].append({"type": "callout", "kind": _CALLOUT_KINDS[callout.group(1).upper()],
+                                       "runs": runs(_join_soft_lines(pieces))})
+        elif quote:
+            flush()
+            section()["items"].append({"type": "quote", "runs": runs(quote.group(1))})
         elif line.startswith("|") and line.endswith("|"):
             flush()
             cells = [cell.strip() for cell in line[1:-1].split("|")]
@@ -196,7 +285,7 @@ def parse_pre_seminar_markdown(markdown_text: str) -> dict:
                 items.append({"type": "table", "rows": []})
             items[-1]["rows"].append(cells)
         else:
-            paragraph.append(line)
+            paragraph.append((line, _is_hard_break(raw, line)))
     flush()
     if stripped:
         while sections and not sections[-1]["items"]:
@@ -204,10 +293,16 @@ def parse_pre_seminar_markdown(markdown_text: str) -> dict:
     return {"sections": sections, "references": references}
 
 
-def _runs_to_markdown(runs) -> str:
+_BR = "\x00BR\x00"
+
+
+def _runs_to_markdown(runs, keep_breaks=False) -> str:
     out = []
     for run in runs or []:
         if not isinstance(run, dict):
+            continue
+        if run.get("br"):
+            out.append(_BR if keep_breaks else " ")
             continue
         text = str(run.get("text") or "")
         href = run.get("href")
@@ -222,6 +317,8 @@ def _runs_to_markdown(runs) -> str:
             out.append(f"*{text}*")
         elif run.get("code"):
             out.append(f"`{text}`")
+        elif run.get("del"):
+            out.append(f"~~{text}~~")
         else:
             out.append(text)
     return "".join(out)
@@ -229,6 +326,19 @@ def _runs_to_markdown(runs) -> str:
 
 def _flat_line(text: str) -> str:
     return re.sub(r"\s*\n\s*", " ", text or "").strip()
+
+
+def _hard_lines(runs) -> list[str]:
+    """Paragraph-like runs -> source lines; a {"br": True} run ends a line with a backslash (CommonMark hard break)."""
+    text = _flat_line(_runs_to_markdown(runs, keep_breaks=True).replace(_BR, "\x00"))
+    parts = [part.strip() for part in text.split("\x00")]
+    lines: list[str] = []
+    for part in parts:
+        if lines and part and (_FENCE.match(part) or _HR.fullmatch(part) or re.match(r"^(?:#{1,6}\s|[-*]\s|\d+\.\s|>|\|)", part)):
+            lines[-1] = lines[-1] + " " + part  # a continuation line must not be mistaken for a block start
+        elif part:
+            lines.append(part)
+    return [line + ("\\" if index < len(lines) - 1 else "") for index, line in enumerate(lines)]
 
 
 def sections_to_markdown(sections) -> str:
@@ -261,6 +371,29 @@ def sections_to_markdown(sections) -> str:
                     if index == 0:
                         lines.append("|" + "|".join("---" for _ in cells) + "|")
                 lines.append("")
+            elif kind == "hr":
+                gap()
+                lines.extend(["---", ""])
+            elif kind == "code":
+                body = str(item.get("text") or "").rstrip("\n")
+                longest = max([len(m) for m in re.findall(r"`+", body)] or [0])
+                fence = "`" * max(3, longest + 1)
+                gap()
+                lines.append(fence + re.sub(r"[`\s]", "", str(item.get("lang") or "")))
+                lines.extend(body.split("\n") if body else [])
+                lines.extend([fence, ""])
+            elif kind == "callout":
+                text_lines = _hard_lines(item.get("runs"))
+                label = {"tip": "TIP", "warning": "WARNING"}.get(item.get("kind"), "NOTE")
+                if text_lines:
+                    gap()
+                    lines.append(f"> [!{label}] " + text_lines[0])
+                    lines.extend("> " + extra for extra in text_lines[1:])
+                    lines.append("")
+            elif kind == "todo":
+                if prev != kind:
+                    gap()
+                lines.append(("- [x] " if item.get("checked") else "- [ ] ") + _flat_line(_runs_to_markdown(item.get("runs"))))
             elif kind in ("li", "quote"):
                 if prev != kind:
                     gap()
@@ -268,7 +401,7 @@ def sections_to_markdown(sections) -> str:
                 lines.append(("- " if kind == "li" else "> ") + text)
             else:
                 gap()
-                lines.append(_flat_line(_runs_to_markdown(item.get("runs"))))
+                lines.extend(_hard_lines(item.get("runs")))
                 lines.append("")
             prev = kind
         gap()
@@ -288,6 +421,12 @@ def _outline_blocks(items):
                 blocks[-1]["items"].append(item.get("runs") or [])
             else:
                 blocks.append({"type": "ul", "items": [item.get("runs") or []]})
+        elif item.get("type") == "todo":
+            entry = {"checked": bool(item.get("checked")), "runs": item.get("runs") or []}
+            if blocks and blocks[-1]["type"] == "todo_list":
+                blocks[-1]["items"].append(entry)
+            else:
+                blocks.append({"type": "todo_list", "items": [entry]})
         else:
             blocks.append(item)
     return blocks
@@ -332,14 +471,18 @@ def build_pre_seminar_outline(sections: list[dict]) -> list[dict]:
     short_doc = len(sections) <= 2
     for position, node in enumerate(roots):
         if node["children"]:
-            node["is_toggle"] = False
+            # a "#" major section is a collapsible Notion toggle too; open by default so its "##" toggles stay one click away
+            node["is_toggle"] = True
+            node["variant"] = "major"
+            node["default_open"] = True
             mark(node["children"], False)
-        elif not node["blocks"]:
-            node["is_toggle"] = False
-        else:
+        elif node["blocks"]:
+            node["is_toggle"] = True
             node["variant"] = "major"
             node["default_open"] = short_doc or (
                 position == 0 and node["heading"] in _LEAD_HEADINGS and len(node["blocks"]) <= 2)
+        else:
+            node["is_toggle"] = False
     return roots
 
 
@@ -535,6 +678,34 @@ def build_week_options(db):
     options.sort(key=lambda o: o["week_start"])
     options.sort(key=lambda o: o["term_start"], reverse=True)
     return options
+
+
+def build_term_options(db, archive_payload=None):
+    """Selectable 학기 list for the editors: DB seminar_terms + archive semesters, one entry per canonical id.
+
+    Each entry is {"id": "2026-2", "label": "2026-2학기", "source": "db"|"archive", "term_id": <seminar_terms.id>|None}.
+    The DB term name wins as label; newest semester first. Fail-soft.
+    """
+    options: dict[str, dict[str, Any]] = {}
+    try:
+        terms = db.table("seminar_terms").select("*").execute().data or [] if db is not None else []
+    except Exception:
+        terms = []
+    for term in terms:
+        name = str(term.get("name") or "").strip()
+        sem_id, label = canonicalize_semester(term.get("semester_code") or name, name, str(term.get("start_date") or ""))
+        if sem_id and sem_id not in options:
+            options[sem_id] = {"id": sem_id, "label": label or sem_id, "source": "db", "term_id": term.get("id")}
+    if archive_payload is None:
+        try:
+            archive_payload = _load_json_snapshot(PRE_SEMINAR_PATH)
+        except Exception:
+            archive_payload = {}
+    for sem in (archive_payload or {}).get("semesters", []) or []:
+        sem_id, label = canonicalize_semester(sem.get("id") or "", sem.get("label") or "")
+        if sem_id and sem_id not in options:
+            options[sem_id] = {"id": sem_id, "label": label or sem_id, "source": "archive", "term_id": None}
+    return sorted(options.values(), key=lambda o: semester_sort_key(o["id"]), reverse=True)
 
 
 def _book_matches_query(book: dict[str, Any], needle: str) -> bool:
@@ -772,7 +943,16 @@ def init_public_archive_routes(app, login_required, get_db=None):
                         "edition_note": book.get("edition_note") or "", "seminar_week_id": "",
                         "is_published": True, "markdown_body": sections_to_markdown(book.get("sections") or []),
                         "updated_at": ""}
-        resp = jsonify(ok=True, material=material)
+        db = get_db() if get_db is not None else None
+        suggested = ""
+        if db is not None and not material.get("seminar_week_id"):
+            hit = find_linked_week_for_material(db, {"slug": material["slug"], "title": material["title"],
+                                                     "date": material["seminar_date"], "seminar_week_id": ""})
+            suggested = (hit or {}).get("week_id") or ""
+        material["suggested_week_id"] = suggested
+        resp = jsonify(ok=True, material=material, suggested_week_id=suggested,
+                       week_options=build_week_options(db) if db is not None else [],
+                       term_options=build_term_options(db) if db is not None else build_term_options(None))
         resp.headers["Cache-Control"] = "private, no-store"
         return resp
 
@@ -811,7 +991,8 @@ def init_public_archive_routes(app, login_required, get_db=None):
         db_slugs = {b.get("slug") for b in books}
         archive_books = [{"slug": b.get("slug"), "title": b.get("title") or "", "semester_label": b.get("semester_label") or ""}
                          for b in _load_json_snapshot(PRE_SEMINAR_PATH).get("books", []) if b.get("slug") not in db_slugs]
-        return render_template("admin_pre_seminar.html", books=books, edit=edit, week_options=week_options,
+        term_options = build_term_options(get_db() if get_db is not None else None)
+        return render_template("admin_pre_seminar.html", books=books, edit=edit, week_options=week_options, term_options=term_options,
                                week_options_by_id=week_options_by_id, prefill=prefill, return_term=return_term,
                                back_week=back_week, archive_books=archive_books, promote_slug=promote if prefill else "")
 
@@ -877,7 +1058,17 @@ def init_public_archive_routes(app, login_required, get_db=None):
             db.table(table).insert(row).execute()
         if request.is_json:
             parsed = parse_pre_seminar_markdown(body)
+            if material_id:
+                kept = db.table(table).select("seminar_week_id").eq("id", saved_id).limit(1).execute().data or [{}]
+                final_week_id = str(kept[0].get("seminar_week_id") or "")
+            else:
+                final_week_id = seminar_week_id or ""
+            linked = find_linked_week_for_material(db, {"seminar_week_id": final_week_id, "slug": saved_slug, "title": row["title"],
+                                                        "date": row["seminar_date"]})
             return jsonify(ok=True, id=saved_id, slug=saved_slug, updated_at=row["updated_at"],
+                           seminar_week_id=final_week_id,
+                           linked_week=({"term_id": linked["term_id"], "week_id": linked["week_id"],
+                                         "topic_event_id": linked["topic_event_id"]} if linked else None),
                            is_published=row["is_published"], title=row["title"], author=row["author"],
                            semester=row["semester"], semester_label=row["semester_label"],
                            seminar_date=row["seminar_date"], edition_note=row["edition_note"],

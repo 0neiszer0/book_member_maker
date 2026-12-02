@@ -8,7 +8,9 @@
 .material-editor h2{margin:0 0 14px;font-size:18px;font-weight:700;color:#2d3b45}
 .material-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:14px 0}
 .material-editor label{display:block;font-weight:600;font-size:14px;color:#2d3b45}
-.material-editor input:not([type=checkbox]),.material-editor textarea{display:block;width:100%;box-sizing:border-box;padding:9px 10px;margin-top:4px;border:1px solid #c7cdd1;border-radius:6px;background:#fff;color:#2d3b45;font:inherit;font-weight:400}
+.material-editor [hidden]{display:none!important}
+.material-term{display:contents}
+.material-editor input:not([type=checkbox]):not([type=hidden]),.material-editor textarea{display:block;width:100%;box-sizing:border-box;padding:9px 10px;margin-top:4px;border:1px solid #c7cdd1;border-radius:6px;background:#fff;color:#2d3b45;font:inherit;font-weight:400}
 .material-editor input:focus-visible,.material-editor textarea:focus-visible{outline:2px solid #d20f17;outline-offset:1px;border-color:#d20f17}
 .material-editor input[type=file]{padding:12px;border-style:dashed;background:#f5f7f8;cursor:pointer}
 .material-editor textarea{font-family:Consolas,'Noto Sans KR',monospace;font-size:14px;line-height:1.6;min-height:300px;resize:vertical}
@@ -44,7 +46,7 @@
 .material-preview details{border:1px solid #d8dcdf;border-radius:6px;margin:0 0 8px;padding:0 14px 6px}
 .material-preview details.is-sub{margin:8px 0 8px 12px;background:#fbfcfd;border-color:#e3e6e8}
 .material-preview summary{min-height:40px;display:flex;align-items:center;font-weight:600;cursor:pointer;color:#2d3b45}
-@media(max-width:767px){.material-editor{padding:12px}.material-editor .ui-card{padding:14px}.material-editor input:not([type=checkbox]),.material-editor textarea{font-size:16px;min-height:40px}.material-editor textarea{min-height:260px}.material-actions a,.material-actions button{min-height:40px}.material-preview table{min-width:480px}}
+@media(max-width:767px){.material-editor{padding:12px}.material-editor .ui-card{padding:14px}.material-editor input:not([type=checkbox]):not([type=hidden]),.material-editor textarea,.material-editor select{font-size:16px;min-height:40px}.material-editor textarea{min-height:260px}.material-actions a,.material-actions button{min-height:40px}.material-preview table{min-width:480px}}
 </style>
 <link rel="stylesheet" href="{{ url_for('static', filename='pre_seminar_editor.css') }}">
 <div class="material-editor">
@@ -64,10 +66,22 @@
 </select></label>
 <label>마크다운 파일 불러오기 <input id="md-file" type="file" accept=".md,.markdown,.txt"></label>
 <div class="material-grid">
-<label>도서 제목 <input name="title" id="title" required value="{{ edit.title if edit else (prefill.title if prefill else '') }}"></label>
+<label>도서 제목 <input name="title" id="title" required list="seminar-book-titles" autocomplete="off" value="{{ edit.title if edit else (prefill.title if prefill else '') }}"></label>
+<datalist id="seminar-book-titles">{% for book_title in week_options|map(attribute='book_title')|select|unique %}<option value="{{ book_title }}">{% endfor %}</datalist>
 <label>저자 <input name="author" value="{{ edit.author if edit else (prefill.author if prefill else '') }}"></label>
-<label>학기 표시명 <input name="semester_label" placeholder="2026년 2학기" value="{{ edit.semester_label if edit else (prefill.semester_label if prefill else '') }}"></label>
-<label>학기 코드 <input name="semester" placeholder="2026-2" value="{{ edit.semester if edit else (prefill.semester if prefill else '') }}"></label>
+{% set cur_sem = edit.semester if edit else (prefill.semester if prefill else '') %}
+{% set cur_label = edit.semester_label if edit else (prefill.semester_label if prefill else '') %}
+<div class="material-term">
+<label>학기 <select id="term-select">
+<option value="">학기 선택</option>
+{% for t in term_options %}<option value="{{ t.id }}" data-label="{{ t.label }}"{% if t.id == cur_sem %} selected{% endif %}>{{ t.label }}</option>{% endfor %}
+{% if cur_sem and cur_sem not in term_options|map(attribute='id')|list %}<option value="{{ cur_sem }}" data-label="{{ cur_label or cur_sem }}" selected>{{ cur_label or cur_sem }}</option>{% endif %}
+<option value="__custom__"{% if cur_label and not cur_sem %} selected{% endif %}>직접 입력…</option>
+</select></label>
+<label id="term-custom-wrap"{% if not (cur_label and not cur_sem) %} hidden{% endif %}>학기 이름 <input id="term-custom" placeholder="2027년 1학기" autocomplete="off" value="{{ cur_label if not cur_sem else '' }}"></label>
+<input type="hidden" name="semester" id="term-code" value="{{ cur_sem }}">
+<input type="hidden" name="semester_label" id="term-label" value="{{ cur_label }}">
+</div>
 <label>세미나 날짜 <input type="date" name="seminar_date" value="{{ edit.date if edit else (prefill.date if prefill else '') }}"></label>
 <label>판본/참고 메모 <input name="edition_note" value="{{ edit.edition_note if edit else (prefill.edition_note if prefill else '') }}"></label>
 </div>
@@ -118,11 +132,52 @@ if (window.PreSeminarEditor) {
   syncStatus();
 }
 document.getElementById('md-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{body.value=reader.result; if(ed)ed.setMarkdown(reader.result); const title=document.getElementById('title'); if(!title.value.trim()){const match=body.value.match(/^#\s+(.+)$/m); title.value=match ? match[1].trim() : file.name.replace(/\.[^.]+$/, '');}}; reader.readAsText(file, 'UTF-8'); });
-(function(){const sel=document.getElementById('seminar-week-id');if(!sel)return;const map={title:'data-title',author:'data-author',semester_label:'data-semester-label',semester:'data-semester',seminar_date:'data-date'};const form=sel.form;let applied={};
-sel.addEventListener('change',()=>{const opt=sel.selectedOptions[0];if(!opt||!opt.value){return;}for(const [name,attr] of Object.entries(map)){const input=form.elements[name];if(!input)continue;const next=opt.getAttribute(attr)||'';if(!input.value.trim()||input.value===applied[name]){input.value=next;applied[name]=next;}}});})();
+(function(){
+const form = document.getElementById('markdown-body').form;
+const term = document.getElementById('term-select'), code = document.getElementById('term-code'), label = document.getElementById('term-label');
+const wrap = document.getElementById('term-custom-wrap'), custom = document.getElementById('term-custom');
+function syncTerm() {
+  if (!term) return;
+  const custom_on = term.value === '__custom__';
+  wrap.hidden = !custom_on;
+  if (custom_on) { code.value = ''; label.value = custom.value.trim(); return; }
+  const opt = term.selectedOptions[0];
+  code.value = term.value;
+  label.value = term.value && opt ? (opt.dataset.label || opt.textContent.trim()) : '';
+}
+function pickTerm(semester, semesterLabel) {
+  if (!term || !semester) return;
+  let opt = [...term.options].find(o => o.value === semester);
+  if (!opt) { opt = document.createElement('option'); opt.value = semester; opt.textContent = semesterLabel || semester; term.insertBefore(opt, term.querySelector('option[value="__custom__"]')); }
+  opt.dataset.label = opt.dataset.label || semesterLabel || semester;
+  term.value = semester;
+  syncTerm();
+}
+if (term) { term.addEventListener('change', syncTerm); custom.addEventListener('input', syncTerm); }
+const sel = document.getElementById('seminar-week-id');
+if (!sel) return;
+const map = {title: 'data-title', author: 'data-author', seminar_date: 'data-date'};
+let applied = {};
+sel.addEventListener('change', () => {
+  const opt = sel.selectedOptions[0];
+  if (!opt || !opt.value) return;
+  for (const [name, attr] of Object.entries(map)) {
+    const input = form.elements[name];
+    if (!input) continue;
+    const next = opt.getAttribute(attr) || '';
+    if (!input.value.trim() || input.value === applied[name]) { input.value = next; applied[name] = next; }
+  }
+  pickTerm(opt.getAttribute('data-semester'), opt.getAttribute('data-semester-label'));
+});
+const title = document.getElementById('title');
+title.addEventListener('change', () => {
+  const hits = [...sel.options].filter(o => o.value && o.dataset.title && o.dataset.title === title.value.trim());
+  if (hits.length === 1 && !sel.value) { sel.value = hits[0].value; sel.dispatchEvent(new Event('change', {bubbles: true})); }
+});
+})();
 function element(tag, text){const el=document.createElement(tag); if(text !== undefined)el.textContent=text; return el;}
-function appendRuns(parent,runs){for(const run of runs){let el;if(run.href){el=element('a',run.text);el.href=run.href;el.target='_blank';el.rel='noopener noreferrer';}else if(run.strong)el=element('strong',run.text);else if(run.em)el=element('em',run.text);else if(run.code)el=element('code',run.text);else el=document.createTextNode(run.text);parent.append(el);}}
-document.getElementById('preview-button').addEventListener('click',async()=>{const panel=document.getElementById('preview');panel.hidden=false;panel.replaceChildren();try{const response=await fetch({{ url_for('admin_pre_seminar_preview')|tojson }},{method:'POST',headers:{'Content-Type':'application/json','X-App-CSRF':csrf},body:JSON.stringify({markdown_body:getBody()})});if(!response.ok)throw Error();const data=await response.json();let parentToggle=null;for(const sec of data.sections){let target=panel;if(sec.level===1){panel.append(element('h3',sec.heading));parentToggle=null;}else{const d=element('details');d.open=true;d.append(element('summary',sec.heading));if(sec.level>=3&&parentToggle){d.className='is-sub';parentToggle.append(d);}else{panel.append(d);parentToggle=d;}target=d;}let list=null;for(const item of sec.items){let el;if(item.type==='li'){if(!list){list=element('ul');target.append(list);}const li=element('li');appendRuns(li,item.runs);list.append(li);continue;}list=null;if(item.type==='table'){el=element('table');for(const row of item.rows){const tr=element('tr');for(const cell of row)tr.append(element('td',cell));el.append(tr);}}else{el=element(item.type==='quote'?'blockquote':'p');appendRuns(el,item.runs);}target.append(el);}}if(data.references.length){panel.append(element('h3','참고 링크 바로가기'));const ul=element('ul');for(const ref of data.references){const li=element('li');appendRuns(li,[{text:ref.title,href:ref.url}]);ul.append(li);}panel.append(ul);}}catch(e){panel.textContent='미리보기를 불러오지 못했습니다.';}});
+function appendRuns(parent,runs){for(const run of runs){let el;if(run.br){parent.append(document.createElement('br'));continue;}if(run['del'])el=(()=>{const d=document.createElement('del');d.textContent=run.text;return d;})();else if(run.href){el=element('a',run.text);el.href=run.href;el.target='_blank';el.rel='noopener noreferrer';}else if(run.strong)el=element('strong',run.text);else if(run.em)el=element('em',run.text);else if(run.code)el=element('code',run.text);else el=document.createTextNode(run.text);parent.append(el);}}
+document.getElementById('preview-button').addEventListener('click',async()=>{const panel=document.getElementById('preview');panel.hidden=false;panel.replaceChildren();try{const response=await fetch({{ url_for('admin_pre_seminar_preview')|tojson }},{method:'POST',headers:{'Content-Type':'application/json','X-App-CSRF':csrf},body:JSON.stringify({markdown_body:getBody()})});if(!response.ok)throw Error();const data=await response.json();let parentToggle=null;for(const sec of data.sections){let target=panel;if(sec.level===1){panel.append(element('h3',sec.heading));parentToggle=null;}else{const d=element('details');d.open=true;d.append(element('summary',sec.heading));if(sec.level>=3&&parentToggle){d.className='is-sub';parentToggle.append(d);}else{panel.append(d);parentToggle=d;}target=d;}let list=null;for(const item of sec.items){let el;if(item.type==='li'){if(!list){list=element('ul');target.append(list);}const li=element('li');appendRuns(li,item.runs);list.append(li);continue;}list=null;if(item.type==='hr'){target.append(document.createElement('hr'));continue;}if(item.type==='code'){el=element('pre');el.append(element('code',item.text));target.append(el);continue;}if(item.type==='todo'){el=element('p');el.append(document.createTextNode((item.checked?'☑ ':'☐ ')));appendRuns(el,item.runs);target.append(el);continue;}if(item.type==='callout'){el=element('blockquote');el.append(document.createTextNode(({tip:'팁 · ',warning:'주의 · '})[item.kind]||'정보 · '));appendRuns(el,item.runs);target.append(el);continue;}if(item.type==='table'){el=element('table');for(const row of item.rows){const tr=element('tr');for(const cell of row)tr.append(element('td',cell));el.append(tr);}}else{el=element(item.type==='quote'?'blockquote':'p');appendRuns(el,item.runs);}target.append(el);}}if(data.references.length){panel.append(element('h3','참고 링크 바로가기'));const ul=element('ul');for(const ref of data.references){const li=element('li');appendRuns(li,[{text:ref.title,href:ref.url}]);ul.append(li);}panel.append(ul);}}catch(e){panel.textContent='미리보기를 불러오지 못했습니다.';}});
 document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',async()=>{if(button.dataset.action==='delete'&&!confirm('이 자료를 삭제하시겠습니까?'))return;const response=await fetch('/api/admin/pre-seminar/'+encodeURIComponent(button.dataset.id)+'/'+button.dataset.action,{method:'POST',headers:{'X-App-CSRF':csrf}});if(response.ok)location.reload();else alert('요청을 처리하지 못했습니다.');}));
 </script>
 {% endblock %}

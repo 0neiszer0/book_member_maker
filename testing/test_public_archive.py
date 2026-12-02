@@ -409,7 +409,10 @@ class Wave13PreSeminarReaderTests(PublicArchiveAndPreSeminarTests):
         texts = [run["text"] for sec in parsed["sections"] for item in sec["items"] for run in item.get("runs", [])]
         self.assertFalse(any("OCR" in t or "본문 기준" in t or t.strip() == "---" for t in texts))
         mid = parse_pre_seminar_markdown("## A\n하나\n\n---\n\n둘")
-        self.assertEqual([i["runs"][0]["text"] for i in mid["sections"][0]["items"]], ["하나", "둘"])
+        self.assertEqual([i["type"] for i in mid["sections"][0]["items"]], ["p", "hr", "p"])  # Wave 20: a mid-document rule is a real divider
+        self.assertEqual([i["runs"][0]["text"] for i in mid["sections"][0]["items"] if i["type"] == "p"], ["하나", "둘"])
+        trailing = parse_pre_seminar_markdown("## A\n하나\n\n---\n\n본문 기준: 어떤 판본\n")  # rule above a colophon is still dropped
+        self.assertEqual([i["type"] for i in trailing["sections"][0]["items"]], ["p"])
         self.assertEqual([s["level"] for s in parsed["sections"]], [1, 2, 2, 3, 1])
 
     def test_outline_hierarchy_for_markdown_and_archive(self):
@@ -417,7 +420,9 @@ class Wave13PreSeminarReaderTests(PublicArchiveAndPreSeminarTests):
         outline = build_pre_seminar_outline(parse_pre_seminar_markdown(GODOT_MD)["sections"])
         self.assertEqual([n["heading"] for n in outline], ["요약본", "인물과 관계"])
         summary, people = outline
-        self.assertFalse(summary["is_toggle"])
+        self.assertTrue(summary["is_toggle"])  # Wave 20: "#" major sections collapse too
+        self.assertEqual(summary["variant"], "major")
+        self.assertTrue(summary["default_open"])
         self.assertEqual([c["heading"] for c in summary["children"]], ["제1막", "제2막"])
         self.assertTrue(all(c["is_toggle"] and not c["default_open"] for c in summary["children"]))
         self.assertEqual(summary["children"][0]["blocks"][1]["type"], "ul")
@@ -429,6 +434,7 @@ class Wave13PreSeminarReaderTests(PublicArchiveAndPreSeminarTests):
         klara = build_pre_seminar_outline(books["2026-2-klara-and-the-sun"]["sections"])
         self.assertEqual([n["heading"] for n in klara], ["요약본", "인물과 관계", "작가", "더 깊이 파고 싶다면"])
         self.assertEqual(len(klara[3]["children"]), 5)
+        self.assertTrue(klara[0]["is_toggle"])
         self.assertTrue(klara[2]["is_toggle"])
         devil = build_pre_seminar_outline(books["2026-summer-the-devil-and-the-good-lord"]["sections"])
         self.assertEqual(devil[0]["heading"], "작품을 읽기 전에")
@@ -629,6 +635,191 @@ class Wave18aInlineEditorTests(PublicArchiveAndPreSeminarTests):
         html = self.client.get("/admin/pre-seminar?promote=" + self.SLUG).get_data(as_text=True)
         self.assertIn('name="material_id" value="' + self.fake.rows["pre_seminar_materials"][0]["id"] + '"', html)
         self.assertNotIn('name="slug"', html)
+
+
+BS = chr(92)  # a lone backslash: the CommonMark hard-break marker
+WAVE20_MD = "\n".join([
+    "# 큰 단락", "",
+    "첫 줄~~지움~~ **굵게**" + BS, "둘째 줄", "",
+    "- [ ] 할 일", "- [x] 끝난 일", "", "- 일반 목록", "",
+    "> [!NOTE] 정보 한 줄", "",
+    "> [!TIP] 팁 첫 줄" + BS, "> 팁 둘째 줄", "",
+    "> [!WARNING] <b>주의</b>", "",
+    "> 그냥 인용", "",
+    "```python", "if a < b:", "", "    print('<hi>')", "```", "",
+    "---", "",
+    "## 토글", "", "끝 문단", "",
+])
+
+
+class Wave20NotionCompleteTests(PublicArchiveAndPreSeminarTests):
+    SLUG = "2026-summer-rashomon"
+    HEADERS = {"X-App-CSRF": "test-csrf"}
+
+    def setUp(self):
+        super().setUp()
+        self.fake.rows["pre_seminar_materials"] = []
+        self.fake.rows["seminar_weeks"] = [
+            {"id": "w-new", "term_id": "term", "week_start": "2026-11-30", "book_title": "새 도서", "book_author": "나쓰메 소세키"},
+            {"id": "w-old", "term_id": "term-summer", "week_start": "2026-07-13", "book_title": "라쇼몽", "book_author": "아쿠타가와"}]
+        self.fake.rows["seminar_sessions"] = [
+            {"id": "s1", "term_id": "term", "seminar_week_id": "w-new", "day_type": "thu", "meeting_date": "2026-12-03"},
+            {"id": "s2", "term_id": "term-summer", "seminar_week_id": "w-old", "day_type": "thu", "meeting_date": "2026-07-16"}]
+        self.fake.rows["seminar_terms"] = list(self.fake.rows["seminar_terms"]) + [
+            {"id": "term-summer", "name": "2026-여름학기", "start_date": "2026-07-01", "end_date": "2026-08-31", "is_active": False,
+             "attendance_minimum": 3, "share_token": "summer"}]
+        self.fake.rows["topic_events"] = [{"id": "event-new", "seminar_week_id": "w-new", "is_active": True, "share_token": "t", "created_at": "2026-11-01"}]
+
+    def save_json(self, **over):
+        payload = {"slug": self.SLUG, "title": "라쇼몽", "markdown_body": "## 토글\n\n본문", "is_published": True}
+        payload.update(over)
+        return self.client.post("/admin/pre-seminar/save", json=payload, headers=self.HEADERS)
+
+    def test_parse_all_new_blocks_and_inline_styles(self):
+        from public_archive_routes import parse_pre_seminar_markdown
+        parsed = parse_pre_seminar_markdown(WAVE20_MD)
+        major, toggle = parsed["sections"]
+        self.assertEqual((major["level"], toggle["level"]), (1, 2))
+        kinds = [i["type"] for i in major["items"]]
+        self.assertEqual(kinds, ["p", "todo", "todo", "li", "callout", "callout", "callout", "quote", "code", "hr"])
+        para = major["items"][0]["runs"]
+        self.assertTrue(any(r.get("del") and r["text"] == "지움" for r in para))
+        self.assertEqual([bool(r.get("br")) for r in para], [False, False, False, False, True, False])
+        self.assertEqual([i["checked"] for i in major["items"][1:3]], [False, True])
+        self.assertEqual([i["kind"] for i in major["items"][4:7]], ["note", "tip", "warning"])
+        self.assertTrue(any(r.get("br") for r in major["items"][5]["runs"]))
+        self.assertEqual(major["items"][8], {"type": "code", "lang": "python", "text": "if a < b:\n\n    print('<hi>')"})
+        self.assertEqual(major["items"][9], {"type": "hr"})
+
+    def test_soft_wrap_vs_hard_break(self):
+        from public_archive_routes import parse_pre_seminar_markdown
+        runs = lambda md: parse_pre_seminar_markdown(md)["sections"][0]["items"][0]["runs"]
+        self.assertEqual(runs("## A\n한 줄\n이어짐"), [{"text": "한 줄 이어짐"}])
+        self.assertEqual(runs("## A\n한 줄  \n두 칸 공백"), [{"text": "한 줄"}, {"br": True}, {"text": "두 칸 공백"}])
+        self.assertEqual(runs("## A\n한 줄" + BS + "\n역슬래시"), [{"text": "한 줄"}, {"br": True}, {"text": "역슬래시"}])
+        self.assertEqual(runs("## A\n끝 역슬래시" + BS), [{"text": "끝 역슬래시" + BS}])
+
+    def test_sections_to_markdown_round_trip_is_lossless(self):
+        from public_archive_routes import parse_pre_seminar_markdown, sections_to_markdown
+        parsed = parse_pre_seminar_markdown(WAVE20_MD)
+        md = sections_to_markdown(parsed["sections"])
+        self.assertEqual(md, WAVE20_MD.rstrip("\n") + "\n")
+        self.assertEqual(parse_pre_seminar_markdown(md)["sections"], parsed["sections"])
+        self.assertEqual(sections_to_markdown(parse_pre_seminar_markdown(md)["sections"]), md)
+        fenced = [{"heading": "A", "level": 2, "items": [{"type": "code", "lang": "md", "text": "```js\nx\n```"}]}]
+        self.assertEqual(parse_pre_seminar_markdown(sections_to_markdown(fenced))["sections"][0]["items"], fenced[0]["items"])
+
+    def test_outline_groups_todos_and_major_toggles(self):
+        from public_archive_routes import build_pre_seminar_outline, parse_pre_seminar_markdown
+        outline = build_pre_seminar_outline(parse_pre_seminar_markdown(WAVE20_MD)["sections"])
+        major = outline[0]
+        self.assertTrue(major["is_toggle"] and major["default_open"])
+        self.assertEqual(major["variant"], "major")
+        self.assertEqual(major["children"][0]["variant"], "")
+        self.assertFalse(major["children"][0]["default_open"])
+        todo = next(b for b in major["blocks"] if b["type"] == "todo_list")
+        self.assertEqual([t["checked"] for t in todo["items"]], [False, True])
+        empty = build_pre_seminar_outline([{"heading": "빈", "level": 1, "items": []}])
+        self.assertFalse(empty[0]["is_toggle"])
+        blocks_only = build_pre_seminar_outline([{"heading": "첫", "level": 1, "items": [{"type": "hr"}]}, {"heading": "둘", "level": 1, "items": [{"type": "hr"}]},
+                                                 {"heading": "셋", "level": 1, "items": [{"type": "hr"}]}])
+        self.assertTrue(all(n["is_toggle"] and n["variant"] == "major" for n in blocks_only))
+        self.assertFalse(any(n["default_open"] for n in blocks_only))
+
+    def test_reader_renders_new_blocks_safely(self):
+        self.login("member")
+        self.fake.rows["pre_seminar_materials"] = [{"id": "w20", "slug": "wave-20", "title": "웨이브 20", "author": "", "semester": "2026-2",
+            "semester_label": "2026-2학기", "seminar_date": "2026-11-26", "edition_note": "", "markdown_body": WAVE20_MD,
+            "is_published": True, "created_at": "2026-11-20T00:00:00Z"}]
+        html = self.client.get("/pre-seminar/wave-20").get_data(as_text=True)
+        self.assertIn('<details class="pre-toggle pre-toggle-major" id="sec-1" open>', html)
+        self.assertIn('<ul class="pre-todo-list">', html)
+        self.assertIn('class="pre-todo" data-checked="1"', html)
+        self.assertEqual(html.count('class="pre-todo" data-checked="0"'), 1)
+        for kind, label in (("note", "정보"), ("tip", "팁"), ("warning", "주의")):
+            self.assertIn(f'class="pre-callout pre-callout-{kind}" role="note" aria-label="{label}"', html)
+        self.assertIn("&lt;b&gt;주의&lt;/b&gt;", html)
+        self.assertNotIn("<b>주의</b>", html)
+        self.assertIn("<del>지움</del>", html)
+        self.assertRegex(html, r"첫 줄<del>지움</del> <strong>굵게</strong><br>둘째 줄")
+        self.assertIn('<hr class="pre-hr">', html)
+        self.assertIn('<pre class="pre-code" data-lang="python" tabindex="0"><code>if a &lt; b:\n\n    print(&#39;&lt;hi&gt;&#39;)</code></pre>', html)
+        self.assertNotIn('<p class="pre-p">---</p>', html)
+        self.assertNotIn("편집하기", html)
+
+    def test_save_response_round_trips_new_blocks(self):
+        self.login("admin")
+        resp = self.save_json(markdown_body=WAVE20_MD)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.fake.rows["pre_seminar_materials"][0]["markdown_body"], WAVE20_MD.strip())
+        blocks = [b["type"] for b in resp.json["outline"][0]["blocks"]]
+        self.assertIn("todo_list", blocks)
+        self.assertIn("code", blocks)
+        self.assertIn("hr", blocks)
+        preview = self.client.post("/api/admin/pre-seminar/preview", json={"markdown_body": WAVE20_MD}, headers=self.HEADERS).json
+        self.assertEqual(preview["sections"][0]["items"][-1], {"type": "hr"})
+
+    def test_build_term_options_merges_db_and_archive_newest_first(self):
+        from public_archive_routes import PRE_SEMINAR_PATH, _load_json_snapshot, build_term_options
+        options = build_term_options(self.fake, _load_json_snapshot(PRE_SEMINAR_PATH))
+        ids = [o["id"] for o in options]
+        self.assertEqual(len(ids), len(set(ids)))  # one entry per canonical id
+        self.assertEqual(ids[:2], ["2026-2", "2026-여름"])
+        by_id = {o["id"]: o for o in options}
+        self.assertEqual(by_id["2026-2"]["label"], "2026-2학기")
+        self.assertEqual(by_id["2026-2"]["source"], "db")
+        self.assertEqual(by_id["2026-2"]["term_id"], "term")
+        self.assertEqual(by_id["2026-여름"]["label"], "2026-여름학기")  # the DB name beats the archive's "2026 여름방학"
+        self.assertEqual(by_id["2026-여름"]["term_id"], "term-summer")
+        self.assertEqual(build_term_options(None, {"semesters": [{"id": "2025-2", "label": "2025년 2학기"}]}),
+                         [{"id": "2025-2", "label": "2025년 2학기", "source": "archive", "term_id": None}])
+
+    def test_source_endpoint_returns_pickers_and_suggestion(self):
+        self.login("admin")
+        url = "/api/admin/pre-seminar/source/" + self.SLUG
+        data = self.client.get(url).json
+        self.assertEqual({o["id"] for o in data["week_options"]}, {"w-new", "w-old"})
+        self.assertEqual(data["term_options"][0]["id"], "2026-2")
+        self.assertEqual(data["suggested_week_id"], "w-old")  # 라쇼몽 · 2026-07-16 matches the unlinked archive book
+        self.assertEqual(data["material"]["suggested_week_id"], "w-old")
+        self.assertEqual(data["material"]["seminar_week_id"], "")
+        self.assertEqual(self.save_json(seminar_week_id="w-old").status_code, 200)
+        linked = self.client.get(url).json
+        self.assertEqual(linked["material"]["seminar_week_id"], "w-old")
+        self.assertEqual(linked["suggested_week_id"], "")
+
+    def test_save_json_sets_and_clears_seminar_week_id(self):
+        self.login("admin")
+        first = self.save_json(seminar_week_id="w-new")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json["seminar_week_id"], "w-new")
+        self.assertEqual(first.json["linked_week"], {"term_id": "term", "week_id": "w-new", "topic_event_id": "event-new"})
+        material_id = first.json["id"]
+        self.assertEqual(self.save_json(material_id=material_id, seminar_week_id="nope").status_code, 400)
+        kept = self.save_json(material_id=material_id)  # no key at all -> the link is untouched
+        self.assertEqual(kept.json["seminar_week_id"], "w-new")
+        moved = self.save_json(material_id=material_id, seminar_week_id="w-old")
+        self.assertEqual(moved.json["linked_week"]["term_id"], "term-summer")
+        self.assertIsNone(moved.json["linked_week"]["topic_event_id"])
+        cleared = self.save_json(material_id=material_id, seminar_week_id="", title="독립 자료", seminar_date="2020-01-01")
+        self.assertEqual(cleared.status_code, 200)
+        self.assertEqual(cleared.json["seminar_week_id"], "")
+        self.assertIsNone(cleared.json["linked_week"])
+        self.assertIsNone(self.fake.rows["pre_seminar_materials"][0]["seminar_week_id"])
+
+    def test_admin_page_term_select_and_book_datalist(self):
+        self.login("admin")
+        html = self.client.get("/admin/pre-seminar?week_id=w-new").get_data(as_text=True)
+        self.assertIn('id="term-select"', html)
+        self.assertIn('<option value="2026-2" data-label="2026-2학기" selected>', html)
+        self.assertIn('data-label="2026-여름학기"', html)
+        self.assertIn('name="semester" id="term-code"', html)
+        self.assertIn('name="semester_label" id="term-label"', html)
+        self.assertNotIn("학기 코드", html)
+        self.assertNotIn("학기 표시명", html)
+        self.assertIn('<datalist id="seminar-book-titles">', html)
+        self.assertIn('list="seminar-book-titles"', html)
+        self.assertIn('<option value="라쇼몽">', html)
 
 
 if __name__ == "__main__":
