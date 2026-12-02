@@ -44,7 +44,7 @@
 <div class="arc-book-shell">
   <div class="arc-back-row">
     <a class="lms-button" href="{{ url_for('public_archive', semester=book.semester) }}">← {{ book.semester_label }} 목록으로</a>
-    <a class="lms-button" href="{{ url_for('public_archive') }}">전체 아카이브</a>
+    <a class="lms-button" href="{{ url_for('public_archive') }}" data-public-speculation>전체 아카이브</a>
   </div>
 
   <header class="arc-book-header">
@@ -126,10 +126,10 @@
 
   <nav class="arc-pager" aria-label="이전·다음 커리큘럼 도서">
     {% if prev_book %}
-    <a class="lms-button" href="{{ url_for('public_archive_book', slug=prev_book.slug) }}">← 이전: {{ prev_book.title }}</a>
+    <a class="lms-button" href="{{ url_for('public_archive_book', slug=prev_book.slug) }}" data-public-speculation>← 이전: {{ prev_book.title }}</a>
     {% else %}<span></span>{% endif %}
     {% if next_book %}
-    <a class="lms-button" href="{{ url_for('public_archive_book', slug=next_book.slug) }}">다음: {{ next_book.title }} →</a>
+    <a class="lms-button" href="{{ url_for('public_archive_book', slug=next_book.slug) }}" data-public-speculation>다음: {{ next_book.title }} →</a>
     {% endif %}
   </nav>
 </div>

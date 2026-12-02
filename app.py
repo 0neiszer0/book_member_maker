@@ -1,5 +1,6 @@
 # --- 1. 기본 라이브러리 및 설정 ---
 import os
+import gzip
 import html
 import hashlib
 import secrets
@@ -124,6 +125,75 @@ def public_navigation_context():
         return rows[0] if rows else None
     return {"wiki_url": url_for('wiki.home') if app.config['WIKI_ENABLED'] else url_for('public_archive'),
             "wiki_enabled": app.config['WIKI_ENABLED'], 'operation_term_for': operation_term_for}
+
+
+@app.after_request
+def compress_anonymous_public_html(response):
+    """gzip only shareable anonymous HTML at the origin (never personalised pages: BREACH).
+
+    Registered before the other hooks so it runs last, after the social-preview
+    rewrite has finished editing the body.
+    """
+    if os.environ.get('ENABLE_ORIGIN_PUBLIC_GZIP', 'true').lower() == 'false':
+        return response
+    if (request.method != 'GET' or response.status_code != 200
+            or response.headers.get('X-App-Public-Cacheable') != 'anonymous-v1'
+            or 'Set-Cookie' in response.headers or response.headers.get('Content-Encoding')
+            or response.direct_passthrough or (response.mimetype or '') != 'text/html'
+            or not _accepts_gzip(request.headers.get('Accept-Encoding', ''))):
+        return response
+    raw = response.get_data()
+    if len(raw) <= 1024:
+        return response
+    packed = gzip.compress(raw, compresslevel=6)
+    if len(packed) >= len(raw):
+        return response
+    response.set_data(packed)
+    response.headers['Content-Encoding'] = 'gzip'
+    response.content_length = len(packed)
+    response.vary.add('Accept-Encoding')
+    return response
+
+
+def _accepts_gzip(header):
+    for part in (header or '').split(','):
+        name, _, params = part.strip().partition(';')
+        if name.strip().lower() not in ('gzip', 'x-gzip'):
+            continue
+        quality = 1.0
+        for param in params.split(';'):
+            key, _, value = param.strip().partition('=')
+            if key.strip().lower() == 'q':
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+        return quality > 0
+    return False
+
+
+_SPECULATIVE_PUBLIC_PATH = re.compile(r'^/(?:landing|archive(?:/[^/]+)?|pre-seminar(?:/[^/]+)?)?$')
+
+
+@app.before_request
+def guard_speculative_requests():
+    """Browser prefetch/prerender may only load static files and queryless public pages."""
+    purpose = ','.join((request.headers.get('Sec-Purpose', ''), request.headers.get('Purpose', ''))).lower()
+    tokens = {token.strip() for token in re.split(r'[;,]', purpose)}
+    if not tokens & {'prefetch', 'prerender'}:
+        return None
+    path = request.path
+    if request.method in ('GET', 'HEAD') and '..' not in path and '//' not in path:
+        if request.endpoint == 'static' or path.startswith('/static/'):
+            return None
+        if not request.args and _SPECULATIVE_PUBLIC_PATH.match(path):
+            return None
+    if path.startswith('/api/'):
+        response = jsonify(error='Speculative requests are not allowed.')
+        response.status_code = 403
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    abort(403)
 
 
 @app.after_request

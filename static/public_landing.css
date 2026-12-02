@@ -76,3 +76,4 @@ body.public-shell .arc-stat { font-variant-numeric: tabular-nums; }
   .intro, .books, .programs { grid-template-columns: 1fr; }
   .mast nav { width: 100%; margin-left: 0; justify-content: space-between; }
 }
+@view-transition{navigation:auto}

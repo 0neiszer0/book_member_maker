@@ -132,14 +132,13 @@ def init_club_room_routes(app, get_db, login_required):
         return response
 
     def room_context():
-        session.setdefault('room_csrf', secrets.token_urlsafe(32))
         try:
             staff = bool(staff_id()) and not session.get('member_preview')
         except Exception:
             app.logger.exception('Room staff visibility check failed')
             staff = False
         email = active_email() or ''
-        return dict(room_staff=staff, room_csrf=session['room_csrf'],
+        return dict(room_staff=staff, room_csrf=session.get('room_csrf', ''),
                     room_today=datetime.now(KST).date().isoformat(),
                     room_is_guest=not bool(session.get('user_id')), room_user_email=email,
                     room_email_verified=bool(email))
@@ -151,6 +150,11 @@ def init_club_room_routes(app, get_db, login_required):
         return render_template('integrated_calendar.html', calendar_today=datetime.now(KST).date().isoformat(),
                                calendar_member=bool(session.get('user_id')), calendar_term=request.args.get('term_id', ''),
                                public_room=not bool(session.get('user_role')), **room_context())
+
+    @app.get('/api/club-room/csrf')
+    def club_room_csrf():
+        session.setdefault('room_csrf', secrets.token_urlsafe(32))
+        return jsonify(csrf=session['room_csrf'])
 
     @app.post('/api/club-room/email/request')
     def club_room_email_request():

@@ -5,11 +5,11 @@
   <section class="intro">
     <div><p class="kicker">경북대학교 중앙 독서동아리</p><h1>책 먹는 호반우</h1>
     <p>한 권의 책에서 시작해 서로 다른 생각을 만납니다.<br>우리가 함께 읽은 책과 나눈 질문들을 만나 보세요.</p>
-    <div class="actions"><a class="primary" href="{{ url_for('public_archive') }}">역대 커리큘럼·발제·토의 보기</a></div></div>
+    <div class="actions"><a class="primary" href="{{ url_for('public_archive') }}" data-public-speculation>역대 커리큘럼·발제·토의 보기</a></div></div>
     <dl><div><dt>기록한 학기</dt><dd>{{ semester_count }}<small>학기</small></dd></div><div><dt>아카이브 도서</dt><dd>{{ book_count }}<small>권</small></dd></div></dl>
   </section>
-  <section><header><h2>최근 커리큘럼</h2><a href="{{ url_for('public_archive') }}">전체 아카이브 →</a></header>
-    <div class="books">{% for book in recent_books %}<a href="{{ url_for('public_archive_book', slug=book.slug) }}"><small>{{ book.semester_label }} · {{ book.date }}</small><h3>{{ book.title }}</h3><span>{{ book.author }}</span></a>{% endfor %}</div>
+  <section><header><h2>최근 커리큘럼</h2><a href="{{ url_for('public_archive') }}" data-public-speculation>전체 아카이브 →</a></header>
+    <div class="books">{% for book in recent_books %}<a href="{{ url_for('public_archive_book', slug=book.slug) }}" data-public-speculation><small>{{ book.semester_label }} · {{ book.date }}</small><h3>{{ book.title }}</h3><span>{{ book.author }}</span></a>{% endfor %}</div>
   </section>
   <section><header><h2>동아리 프로그램</h2></header><div class="programs">
     <article><h3>목요·월요 정기 세미나</h3><p>같은 책을 읽고 모여 각자의 질문을 나눕니다. 소그룹 토의에서 서로의 해석을 듣고 독서의 폭을 넓힙니다.</p></article>

@@ -194,3 +194,117 @@ test('static fallbacks without verified origin proof stay no-store', async()=>{
     }
   } finally {globalThis.fetch=original;}
 });
+
+const edgeEnv={...env,PUBLIC_BASE_URL:'https://knu-read.xyz',LEGACY_PUBLIC_ORIGIN:'https://www.knu-read.workers.dev'};
+function fakeCaches(){
+  const store=new Map();const calls={match:0,put:0};
+  return {store,calls,default:{
+    async match(req){calls.match++;const hit=store.get(req.url);return hit?hit.clone():undefined;},
+    async put(req,res){calls.put++;store.set(req.url,res);},
+  }};
+}
+function htmlOrigin(extra={}){
+  return new Response('<html>'+'x'.repeat(40)+'</html>',{status:200,headers:{'Content-Type':'text/html; charset=utf-8',
+    'X-App-Public-Cacheable':'anonymous-v1','Cache-Control':'public, max-age=0, s-maxage=60, must-revalidate',...extra}});
+}
+async function withEdge(fn){
+  const originalFetch=globalThis.fetch;const originalCaches=globalThis.caches;
+  const fake=fakeCaches();globalThis.caches=fake;
+  try {await fn(fake);} finally {globalThis.fetch=originalFetch;if(originalCaches===undefined)delete globalThis.caches;else globalThis.caches=originalCaches;}
+}
+test('anonymous public HTML: first request MISS stores, second is a HIT without touching the origin',async()=>{
+  await withEdge(async(fake)=>{
+    let originCalls=0;let seen;
+    globalThis.fetch=async(url,init)=>{originCalls++;seen={url,init};return htmlOrigin();};
+    for (const path of ['/','/pre-seminar','/archive/some-book']) {
+      originCalls=0;fake.store.clear();
+      const waits=[];
+      const ctx={waitUntil:p=>waits.push(p)};
+      const miss=await proxy.fetch(new Request('https://knu-read.xyz'+path),edgeEnv,ctx);
+      await Promise.all(waits);
+      assert.equal(miss.headers.get('X-Edge-HTML-Cache'),'MISS',path);
+      assert.equal(miss.headers.get('Cache-Control'),'private, no-store');
+      assert.equal(miss.headers.get('X-App-Public-Cacheable'),null);
+      assert.equal(seen.init.headers.get('Cookie'),null);
+      assert.equal(fake.store.size,1);
+      assert.match(await miss.text(),/<html>/);
+      const hit=await proxy.fetch(new Request('https://knu-read.xyz'+path),edgeEnv,ctx);
+      assert.equal(hit.headers.get('X-Edge-HTML-Cache'),'HIT');
+      assert.equal(hit.headers.get('Cache-Control'),'private, no-store');
+      assert.equal(hit.headers.get('X-App-Public-Cacheable'),null);
+      assert.match(await hit.text(),/<html>/);
+      const head=await proxy.fetch(new Request('https://knu-read.xyz'+path,{method:'HEAD'}),edgeEnv,ctx);
+      assert.equal(head.headers.get('X-Edge-HTML-Cache'),'HIT');
+      assert.equal(await head.text(),'');
+      assert.equal(originCalls,1,path);
+    }
+    // No waitUntil: the put is awaited.
+    fake.store.clear();
+    await proxy.fetch(new Request('https://knu-read.xyz/'),edgeEnv);
+    assert.equal(fake.store.size,1);
+  });
+});
+test('cookies, authorization, kill switch, queries and private paths bypass the edge cache entirely',async()=>{
+  await withEdge(async(fake)=>{
+    let originCalls=0;
+    globalThis.fetch=async()=>{originCalls++;return htmlOrigin();};
+    const cases=[
+      ['cookie','https://knu-read.xyz/',{headers:{Cookie:'session=a'}},edgeEnv],
+      ['authorization','https://knu-read.xyz/archive',{headers:{Authorization:'Bearer x'}},edgeEnv],
+      ['kill switch','https://knu-read.xyz/',{},{...edgeEnv,ENABLE_PUBLIC_EDGE_CACHE:'false'}],
+      ['query','https://knu-read.xyz/archive?q=abc',{},edgeEnv],
+      ['login','https://knu-read.xyz/login',{},edgeEnv],
+      ['non-canonical host','https://public.workers.dev/',{},edgeEnv],
+      ['post','https://knu-read.xyz/',{method:'POST'},edgeEnv],
+    ];
+    for (const [name,url,init,e] of cases) {
+      const before=originCalls;
+      const r=await proxy.fetch(new Request(url,init),e);
+      if (name!=='non-canonical host') assert.equal(r.headers.get('X-Edge-HTML-Cache'),'BYPASS',name);
+      assert.equal(r.headers.get('X-App-Public-Cacheable'),null,name);
+      assert.equal(originCalls,before+1,name);
+    }
+    assert.equal(fake.calls.match,0);
+    assert.equal(fake.calls.put,0);
+  });
+});
+test('origin responses that are unsafe are never stored',async()=>{
+  await withEdge(async(fake)=>{
+    const variants=[
+      ()=>htmlOrigin({'Set-Cookie':'session=a'}),
+      ()=>new Response('<html></html>',{status:200,headers:{'Content-Type':'text/html'}}),
+      ()=>htmlOrigin({'Vary':'Accept-Encoding, Cookie'}),
+      ()=>htmlOrigin({'Cache-Control':'private, no-store'}),
+      ()=>new Response('nope',{status:404,headers:{'X-App-Public-Cacheable':'anonymous-v1'}}),
+    ];
+    for (const make of variants) {
+      globalThis.fetch=async()=>make();
+      const r=await proxy.fetch(new Request('https://knu-read.xyz/pre-seminar'),edgeEnv,{waitUntil(){}});
+      assert.equal(r.headers.get('X-Edge-HTML-Cache'),'BYPASS');
+      assert.equal(r.headers.get('X-App-Public-Cacheable'),null);
+      assert.equal(r.headers.get('Cache-Control'),'no-store');
+    }
+    assert.equal(fake.calls.put,0);
+  });
+});
+test('Sec-Purpose prefetch/prerender is refused outside the public allowlist',async()=>{
+  const original=globalThis.fetch;
+  let originCalls=0;
+  globalThis.fetch=async()=>{originCalls++;return new Response('ok');};
+  try {
+    for (const path of ['/logout','/login','/admin/dashboard','/wiki','/api/search','/archive?q=a','/club-room','/static/../login']) {
+      for (const header of ['Sec-Purpose','Purpose']) {
+        const r=await proxy.fetch(new Request('https://knu-read.xyz'+path,{headers:{[header]:'prefetch;anonymous-client-ip'}}),edgeEnv);
+        assert.equal(r.status,403,path);
+        assert.equal(r.headers.get('Cache-Control'),'no-store');
+      }
+    }
+    const post=await proxy.fetch(new Request('https://knu-read.xyz/archive',{method:'POST',headers:{'Sec-Purpose':'prerender'}}),edgeEnv);
+    assert.equal(post.status,403);
+    assert.equal(originCalls,0);
+    for (const path of ['/archive','/','/pre-seminar/abc','/static/lms.css']) {
+      const ok=await proxy.fetch(new Request('https://knu-read.xyz'+path,{headers:{'Sec-Purpose':'prefetch'}}),edgeEnv);
+      assert.equal(ok.status,200,path);
+    }
+  } finally {globalThis.fetch=original;}
+});

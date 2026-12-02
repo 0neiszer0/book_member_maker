@@ -42,9 +42,9 @@ class RoomTests(unittest.TestCase):
         self.db_patch = patch.object(self.module,'supabase',self.db)
         self.db_patch.start(); self.addCleanup(self.db_patch.stop)
         self.client = self.module.app.test_client()
-        self.client.get('/club-room')
+        self.csrf = self.client.get('/api/club-room/csrf').json['csrf']
         with self.client.session_transaction() as state:
-            self.csrf = state['room_csrf']
+            assert state['room_csrf'] == self.csrf
         self.body = dict(action='create', edit_code=self.code, kind='regular',
                          starts_at='2099-10-05T12:00', ends_at='2099-10-05T14:00',
                          representative='대표 공개', participants='참여자 비공개, 대표 공개', purpose='목적 비공개',

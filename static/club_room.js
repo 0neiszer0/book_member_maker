@@ -113,8 +113,21 @@
   function message(id, text) { $(id).textContent = text; $(id).hidden = !text; }
   function dateText(day) { return new Intl.DateTimeFormat('ko-KR', {month:'long', day:'numeric', weekday:'short', timeZone:'Asia/Seoul'}).format(new Date(day + 'T00:00:00+09:00')); }
   function timeText(booking) { return kst(booking.starts_at).replace('T', ' ') + ' → ' + kst(booking.ends_at).replace('T', ' '); }
+  let csrfRequest = null;
+  // Guests get no cookie on first paint; the session CSRF token is fetched on demand and shared by concurrent callers.
+  function ensureCsrf() {
+    if (root.dataset.csrf) return Promise.resolve(root.dataset.csrf);
+    if (!csrfRequest) {
+      csrfRequest = fetch('/api/club-room/csrf', {cache:'no-store'})
+        .then(response => { if (!response.ok) throw new Error('보안 확인 값을 가져오지 못했어요. 새로고침 후 다시 시도해주세요.'); return response.json(); })
+        .then(data => { if (!data || !data.csrf) throw new Error('보안 확인 값을 가져오지 못했어요.'); root.dataset.csrf = data.csrf; return data.csrf; })
+        .finally(() => { csrfRequest = null; });
+    }
+    return csrfRequest;
+  }
   async function api(url, body) {
-    const response = await fetch(url, body ? {method:'POST', headers:{'Content-Type':'application/json', 'X-Room-CSRF':root.dataset.csrf}, body:JSON.stringify(body)} : {cache:'no-store'});
+    const csrf = body ? await ensureCsrf() : '';
+    const response = await fetch(url, body ? {method:'POST', headers:{'Content-Type':'application/json', 'X-Room-CSRF':csrf}, body:JSON.stringify(body)} : {cache:'no-store'});
     let data;
     try { data = await response.json(); } catch (_) { throw new Error('응답을 확인하지 못했어요. 새로고침 후 다시 시도해주세요.'); }
     if (!response.ok && data.status !== 'overlap') throw new Error(data.error || '정보를 확인하지 못했어요.');
@@ -175,6 +188,7 @@
     if (booking.cancelled_at) { $('cr-save').hidden = true; $('cr-fields').disabled = true; message('cr-form-error', '취소된 예약이에요. 다시 사용하려면 새로 신청해주세요.'); }
     document.querySelectorAll('[data-kind]').forEach(button => { button.hidden = !!current.version; button.setAttribute('aria-pressed', String(button.dataset.kind === booking.kind)); });
     if ($('cr-my').open) $('cr-my').close();
+    ensureCsrf().catch(() => {});
     if (!dialog.open) dialog.showModal();
   }
   function openNew(day, hour, kind = 'regular', endHour = hour + 1) {

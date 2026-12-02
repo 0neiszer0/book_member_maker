@@ -249,7 +249,10 @@ class PublicArchiveAndPreSeminarTests(unittest.TestCase):
             with self.subTest(path=path):
                 resp = self.client.get(path)
                 self.assertEqual(resp.status_code, 200)
-                self.assertEqual(resp.headers.get("Cache-Control"), "private, no-store")
+                self.assertEqual(resp.headers.get("Cache-Control"), "public, max-age=0, s-maxage=60, must-revalidate")
+                self.assertEqual(resp.headers.get("X-App-Public-Cacheable"), "anonymous-v1")
+                self.assertNotIn("cookie", (resp.headers.get("Vary") or "").lower())
+                self.assertNotIn("Set-Cookie", resp.headers)
                 html = resp.get_data(as_text=True)
                 self.assertIn('name="app-layout" content="public-landing"', html)
                 self.assertIn('header class="mast"', html)

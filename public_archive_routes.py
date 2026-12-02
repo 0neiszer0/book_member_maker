@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from flask import abort, jsonify, make_response, redirect, render_template, request, session, url_for
+from flask import abort, current_app, jsonify, make_response, redirect, render_template, request, session, url_for
 from member_notifications import check_csrf
 from runtime_cache import (
     APP_CACHE, BoundedContentCache, cache_enabled, db_scope, invalidate_cache,
@@ -837,16 +837,43 @@ def _book_matches_query(book: dict[str, Any], needle: str) -> bool:
     return needle.lower() in joined
 
 
+ANONYMOUS_PUBLIC_CACHE_CONTROL = "public, max-age=0, s-maxage=60, must-revalidate"
+
+
+def _is_strictly_anonymous_public_request(response) -> bool:
+    """True only for a queryless, credential-free, cookie-free, successful GET/HEAD."""
+    return (
+        request.method in ("GET", "HEAD")
+        and response.status_code == 200
+        and not request.args
+        and not session
+        and not request.cookies.get(current_app.config.get("SESSION_COOKIE_NAME", "session"))
+        and not request.headers.get("Authorization")
+        and not response.headers.get("Set-Cookie")
+    )
+
+
+def mark_anonymous_public_response(response):
+    """Tag shareable anonymous HTML `anonymous-v1`; everything else stays private."""
+    if _is_strictly_anonymous_public_request(response):
+        response.headers["X-App-Public-Cacheable"] = "anonymous-v1"
+        response.headers["Cache-Control"] = ANONYMOUS_PUBLIC_CACHE_CONTROL
+    else:
+        response.headers.pop("X-App-Public-Cacheable", None)
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 def render_public_landing():
     archive = _load_json_snapshot(PUBLIC_ARCHIVE_PATH)
     books = archive.get("books", [])
-    return render_template(
+    return mark_anonymous_public_response(make_response(render_template(
         "public_landing.html",
         semester_count=len(archive.get("semesters", [])),
         book_count=len(books),
         recent_books=sorted(books, key=lambda b: b.get("date") or "", reverse=True)[:6],
         programs=archive.get("special_programs", []),
-    )
+    )))
 
 
 def init_public_archive_routes(app, login_required, get_db=None):
@@ -879,7 +906,7 @@ def init_public_archive_routes(app, login_required, get_db=None):
             and _book_matches_query(book, query)
         ]
 
-        return render_template(
+        return mark_anonymous_public_response(make_response(render_template(
             "public_archive.html",
             club_name=archive.get("club_name", "경북대학교 중앙 독서동아리 책 먹는 호반우"),
             semesters=semesters,
@@ -888,7 +915,7 @@ def init_public_archive_routes(app, login_required, get_db=None):
             books=filtered,
             total_books=len(all_books),
             special_programs=archive.get("special_programs", []),
-        )
+        )))
 
     @app.get("/archive/<slug>")
     def public_archive_book(slug: str):
@@ -903,12 +930,12 @@ def init_public_archive_routes(app, login_required, get_db=None):
         prev_book = all_books[idx - 1] if idx > 0 else None
         next_book = all_books[idx + 1] if idx + 1 < len(all_books) else None
 
-        return render_template(
+        return mark_anonymous_public_response(make_response(render_template(
             "public_archive_book.html",
             book=book,
             prev_book=prev_book,
             next_book=next_book,
-        )
+        )))
 
     def _render_pre_seminar(selected_slug: str | None = None):
         payload = _load_json_snapshot(PRE_SEMINAR_PATH)
@@ -1026,8 +1053,11 @@ def init_public_archive_routes(app, login_required, get_db=None):
                 is_staff=is_staff,
             )
         )
-        resp.headers["Cache-Control"] = "private, no-store"
-        return resp
+        if is_logged_in or is_staff:
+            resp.headers.pop("X-App-Public-Cacheable", None)
+            resp.headers["Cache-Control"] = "private, no-store"
+            return resp
+        return mark_anonymous_public_response(resp)
 
     @app.get("/pre-seminar")
     def member_pre_seminar():

@@ -40,12 +40,21 @@ class QuietRefreshSessionInterface(SecureCookieSessionInterface):
 
     def save_session(self, app, session, response):
         super().save_session(app, session, response)
-        if response.headers.get('X-App-Static-Immutable') != '1':
+        immutable = response.headers.get('X-App-Static-Immutable') == '1'
+        public = response.headers.get('X-App-Public-Cacheable') == 'anonymous-v1'
+        if not (immutable or public):
             return
 
-        # Flask may add Vary: Cookie after the static response hook runs.
-        if 'Set-Cookie' in response.headers:
-            response.headers.pop('X-App-Static-Immutable')
+        # Flask may add Vary: Cookie after the cache-marking hooks run. Revoke the
+        # shareable marker if a cookie or any identity ended up involved; otherwise
+        # discard the harmless Vary so shared caches can serve it.
+        cookie_name = app.config.get('SESSION_COOKIE_NAME', 'session')
+        tainted = 'Set-Cookie' in response.headers
+        if public and not tainted:
+            tainted = bool(session) or bool(request.args) or bool(request.cookies.get(cookie_name))                 or bool(request.headers.get('Authorization'))
+        if tainted:
+            response.headers.pop('X-App-Static-Immutable', None)
+            response.headers.pop('X-App-Public-Cacheable', None)
             response.headers['Cache-Control'] = 'private, no-store'
         else:
             response.vary.discard('Cookie')
