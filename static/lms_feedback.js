@@ -6,8 +6,13 @@
   const form = document.getElementById('lms-feedback-form');
   if (!dialog || !openButton || !form) return;
 
+  const receipt = document.getElementById('lms-feedback-receipt');
+  function resetView(){ form.hidden = false; receipt.hidden = true; }
   function closeDialog(){ if (dialog.open) dialog.close(); }
+  document.getElementById('lms-feedback-again').addEventListener('click', function(){ resetView(); document.getElementById('lms-feedback-title').focus(); });
+  document.getElementById('lms-feedback-receipt-close').addEventListener('click', closeDialog);
   openButton.addEventListener('click', function(){
+    resetView();
     document.getElementById('lms-feedback-status').textContent = '';
     dialog.showModal();
     setTimeout(function(){ document.getElementById('lms-feedback-title').focus(); }, 0);
@@ -44,10 +49,14 @@
       });
       const payload = await response.json();
       if (!response.ok || payload.status !== 'success') throw new Error(payload.message || '제보를 보내지 못했습니다.');
+      document.getElementById('lms-feedback-receipt-category').textContent = document.getElementById('lms-feedback-category').value === 'bug' ? '기능 오류 제보' : '개선 제안';
+      document.getElementById('lms-feedback-receipt-title').textContent = title.value.trim();
+      document.getElementById('lms-feedback-receipt-description').textContent = description.value.trim();
       form.reset();
+      form.hidden = true; receipt.hidden = false;
       status.classList.add('success');
       status.textContent = '제보가 접수되었습니다. 확인 후 개선하겠습니다.';
-      setTimeout(closeDialog, 1400);
+
     } catch (error) {
       status.textContent = error.message;
     } finally {

@@ -19,14 +19,23 @@
 {% if form_kind == 'seminar_review' and guest_done %}
 {% set login_url = review_signup_url(request.path) %}
 <section class="eg-panel eg-form" aria-live="polite">
-  <div class="eg-flash eg-flash-success">후기를 {{ '수정했습니다' if guest_updated else '제출했습니다' }}. 고맙습니다!</div>
+  <div class="eg-receipt-banner"><span class="eg-receipt-pill">✓ 제출 완료</span><h2>세미나 후기를 {{ '수정했습니다' if guest_updated else '제출했습니다' }}.</h2></div>
+  <h2>내가 제출한 후기</h2><div class="eg-receipt-field"><strong>{{ submitted_review.author_name }}</strong><p>{{ submitted_review.review_content }}</p>{% if submitted_review.image_url %}<img class="eg-receipt-image" src="{{ submitted_review.image_url }}" alt="첨부 사진">{% endif %}</div>
   {% if email_done %}<p class="eg-help">나중에 후기를 수정할 때는 학교 메일 6자리 인증번호로 간편하게 불러올 수 있어요.</p>{% endif %}
   <div class="eg-identity"><strong>후기는 로그인하거나 제출 시 입력한 학교 메일의 6자리 인증번호로 수정할 수 있어요.</strong></div>
   <a class="lms-button lms-button-primary" href="{{ login_url }}">가입하고 내 후기 모아보기</a>
   <a class="lms-button" href="{{ request.path }}">후기 페이지로 돌아가기</a>
 </section>
 {% else %}
-<form class="eg-panel eg-form" method="post" enctype="multipart/form-data">
+{% if existing %}<section id="eg-submitted-view" class="eg-panel eg-form" {% if request.form %}hidden{% endif %}>
+  <div class="eg-receipt-banner"><span class="eg-receipt-pill">✓ 제출 완료</span><h2>{% if just_submitted %}{{ '세미나 후기' if form_kind == 'seminar_review' else '벽돌책 지원서' if form_kind == 'brick_application' else '벽돌책 후기' }} 제출이 완료되었습니다.{% elif just_updated %}수정한 내용이 정상적으로 반영되었습니다.{% else %}이미 제출을 완료했습니다.{% endif %}</h2><p>{{ member.name if member else guest_name }}</p></div>
+  <h2>내가 제출한 내용</h2>
+  {% if form_kind == 'seminar_review' %}{% set fields = [('review_content','후기 본문')] %}{% elif form_kind == 'brick_application' %}{% set fields = [('motivation','지원 동기'),('availability','가능한 일정'),('note','운영진에게 남길 말')] %}{% else %}{% set fields = [('memorable_point','기억에 남은 내용'),('free_text','그 밖의 후기')] %}{% endif %}
+  {% for key, label in fields %}{% if existing.get(key) %}<div class="eg-receipt-field"><strong>{{ label }}</strong><p>{{ existing[key] }}</p></div>{% endif %}{% endfor %}
+  {% if existing.image_url %}<img class="eg-receipt-image" src="{{ existing.image_url }}" alt="첨부 사진">{% endif %}
+  <div class="eg-actions">{% if is_open %}<button type="button" id="eg-edit-btn" class="lms-button lms-button-primary">제출한 내용 수정하기</button>{% endif %}<a class="lms-button" href="{{ url_for('engagement_now') }}">지금 참여하기로 돌아가기</a></div>
+</section>{% endif %}
+<form id="eg-edit-form" class="eg-panel eg-form" method="post" enctype="multipart/form-data" {% if existing and not request.form %}hidden{% endif %}>
 <input type="hidden" name="csrf_token" value="{{ review_csrf_token() if form_kind == 'seminar_review' else sensitive_csrf_token() }}">
   {% if member %}<div class="eg-identity"><strong>{{ member.name }}님으로 {% if existing %}기존 내용을 불러왔습니다.{% else %}작성합니다.{% endif %}</strong><span class="eg-help">{{ member.department or '학과 미입력' }} · {{ member.student_id }}</span></div>
   {% elif form_kind == 'seminar_review' %}<div class="eg-identity"><strong>로그인 없이 바로 쓸 수 있어요.</strong><span class="eg-help">이미 가입했다면 <a href="{{ review_login_url(request.path) }}">로그인 후 작성</a>하면 내 활동에 바로 모입니다.</span></div>
@@ -37,18 +46,19 @@
   {% else %}<p><a href="{{ url_for('login', next=request.path) }}">로그인 후 작성</a></p>{% endif %}
   {% if not is_open %}<div class="eg-flash eg-flash-danger">현재 입력이 마감되어 내용을 볼 수만 있습니다.</div>{% endif %}
   {% if form_kind == 'seminar_review' %}
-    <label>세미나 후기<textarea class="eg-textarea" name="review_content" maxlength="5000" required {% if not is_open %}disabled{% endif %}>{{ existing.review_content if existing else request.form.get('review_content', '') }}</textarea></label>
+    <label>세미나 후기<textarea class="eg-textarea" name="review_content" maxlength="5000" required {% if not is_open %}disabled{% endif %}>{{ request.form.get('review_content', existing.review_content if existing else '') }}</textarea></label>
   {% elif form_kind == 'brick_application' %}
     <p class="eg-muted" style="white-space:pre-wrap">{{ context_row.description }}</p>
-    <label>지원 동기<textarea class="eg-textarea" name="motivation" maxlength="5000" required {% if not is_open %}disabled{% endif %}>{{ existing.motivation if existing else '' }}</textarea></label>
-    <label>가능한 일정 <span class="eg-help">선택</span><textarea class="eg-textarea" name="availability" maxlength="2000" {% if not is_open %}disabled{% endif %}>{{ existing.availability if existing else '' }}</textarea></label>
-    <label>운영진에게 남길 말 <span class="eg-help">선택</span><textarea class="eg-textarea" name="note" maxlength="2000" {% if not is_open %}disabled{% endif %}>{{ existing.note if existing else '' }}</textarea></label>
+    <label>지원 동기<textarea class="eg-textarea" name="motivation" maxlength="5000" required {% if not is_open %}disabled{% endif %}>{{ request.form.get('motivation', existing.motivation if existing else '') }}</textarea></label>
+    <label>가능한 일정 <span class="eg-help">선택</span><textarea class="eg-textarea" name="availability" maxlength="2000" {% if not is_open %}disabled{% endif %}>{{ request.form.get('availability', existing.availability if existing else '') }}</textarea></label>
+    <label>운영진에게 남길 말 <span class="eg-help">선택</span><textarea class="eg-textarea" name="note" maxlength="2000" {% if not is_open %}disabled{% endif %}>{{ request.form.get('note', existing.note if existing else '') }}</textarea></label>
   {% else %}
-    <label>기억에 남은 내용<textarea class="eg-textarea" name="memorable_point" maxlength="5000" required {% if not is_open %}disabled{% endif %}>{{ existing.memorable_point if existing else '' }}</textarea></label>
-    <label>그 밖의 후기 <span class="eg-help">선택</span><textarea class="eg-textarea" name="free_text" maxlength="10000" {% if not is_open %}disabled{% endif %}>{{ existing.free_text if existing else '' }}</textarea></label>
+    <label>기억에 남은 내용<textarea class="eg-textarea" name="memorable_point" maxlength="5000" required {% if not is_open %}disabled{% endif %}>{{ request.form.get('memorable_point', existing.memorable_point if existing else '') }}</textarea></label>
+    <label>그 밖의 후기 <span class="eg-help">선택</span><textarea class="eg-textarea" name="free_text" maxlength="10000" {% if not is_open %}disabled{% endif %}>{{ request.form.get('free_text', existing.free_text if existing else '') }}</textarea></label>
   {% endif %}
   {% if form_kind == 'seminar_review' %}<label>사진 첨부 (선택)<input class="eg-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif" {% if not is_open %}disabled{% endif %}><span class="eg-help">세미나 현장이나 책 사진 등을 함께 올릴 수 있습니다. 새 사진을 선택하지 않으면 기존 사진을 유지합니다.</span></label>{% if existing and existing.image_url %}<img src="{{ existing.image_url }}" alt="현재 첨부 사진" style="max-width:100%;max-height:300px;object-fit:contain">{% endif %}{% endif %}
   {% if form_kind == 'brick_review' %}<label>사진 <span class="eg-help">선택</span><input class="eg-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" {% if not is_open %}disabled{% endif %}><span class="eg-help">JPG, PNG, WEBP · 최대 5MB</span></label>{% endif %}
+  {% if existing %}<button type="button" id="eg-cancel-edit" class="lms-button">취소</button>{% endif %}
   {% if is_open %}<button class="lms-button lms-button-primary" type="submit">{% if existing %}수정 내용 저장{% else %}제출하기{% endif %}</button>{% endif %}
 </form>
 {% if form_kind == 'seminar_review' and not member and is_open %}
@@ -72,5 +82,6 @@
 {% endblock %}
 {% block scripts %}
 {{ super() }}
+<script>(() => { const view = document.getElementById('eg-submitted-view'), form = document.getElementById('eg-edit-form'), edit = document.getElementById('eg-edit-btn'), cancel = document.getElementById('eg-cancel-edit'); if (edit) edit.onclick = () => { view.hidden = true; form.hidden = false; }; if (cancel) cancel.onclick = () => { form.reset(); form.hidden = true; view.hidden = false; }; })();</script>
 <script>document.querySelectorAll('[data-knu-email-input]').forEach(input => input.addEventListener('input', () => { input.value = input.value.replace(/@knu\.ac\.kr$/i, ''); }));</script>
 {% endblock %}

@@ -138,6 +138,11 @@
                 <p id="loadedNote" class="hidden">✓ 이전에 작성한 발제문을 불러왔습니다.</p>
             </div>
 
+            <section id="topicReceiptCard" hidden aria-live="polite">
+              <div class="topic-receipt-banner"><span class="topic-receipt-pill">✓ 제출 완료</span><h2 id="topicReceiptTitle" tabindex="-1"></h2><p id="topicReceiptMeta"></p></div>
+              <h2>내가 제출한 내용</h2><div id="topicReceiptItems"></div>
+              <div class="topic-receipt-actions"><button type="button" id="editSubmittedTopicsBtn">제출한 발제문 수정하기</button>{% if classroom_term %}<a href="{{ url_for('seminars', term_id=classroom_term.id, week_id=event.seminar_week_id) }}#week-{{ event.seminar_week_id }}">커리큘럼으로 돌아가기</a>{% endif %}</div>
+            </section>
             <form id="topicForm" class="topic-stack">
                 <input type="hidden" id="eventId" value="{{ event.id }}">
 
@@ -153,6 +158,7 @@
                     <button type="button" id="discardTopicDraft" class="topic-draft-discard">임시저장 삭제</button>
                 </div>
 
+                <button type="button" id="viewSubmittedTopicsBtn" hidden>제출된 내용 보기</button>
                 <div id="topicsContainer" class="topic-stack"></div>
 
                 <p class="topic-muted">발제문 1개는 필수이고, 선택으로 1개를 더 제출할 수 있어요. 개인 한도는 운영진이 조정할 수 있습니다.</p>
@@ -162,6 +168,7 @@
                     + 발제문 추가하기
                 </button>
 
+                <button type="button" id="cancelTopicEditBtn" hidden>취소</button>
                 <button type="submit" id="submitBtn"
                     class="topic-strong">
                     제출 / 수정 완료
@@ -195,6 +202,17 @@
                 reference: el.querySelector('.topic-ref').value,
             }));
         }
+        const receipt = document.getElementById('topicReceiptCard'), topicForm = document.getElementById('topicForm');
+        function renderReceipt(topics, fresh) {
+            document.getElementById('topicReceiptTitle').textContent = fresh ? '발제문 제출이 완료되었습니다.' : '제출한 발제문을 확인하세요.';
+            document.getElementById('topicReceiptMeta').textContent = verified.author + ' · ' + verified.dept + ' · 발제 ' + topics.length + '개 제출됨';
+            const list = document.getElementById('topicReceiptItems'); list.replaceChildren();
+            topics.forEach((item, index) => { const row = document.createElement('div'); row.className = 'topic-receipt-item'; const heading = document.createElement('strong'); heading.textContent = '발제 #' + (index + 1) + (item.page ? ' · ' + item.page : ''); row.appendChild(heading); const body = document.createElement('p'); body.textContent = item.topic; row.appendChild(body); if (item.reference) { const quote = document.createElement('blockquote'); quote.textContent = '관련 인용\n' + item.reference; row.appendChild(quote); } list.appendChild(row); });
+        }
+        function showReceipt() { topicForm.hidden = true; receipt.hidden = false; }
+        document.getElementById('editSubmittedTopicsBtn').addEventListener('click', () => { receipt.hidden = true; topicForm.hidden = false; document.getElementById('cancelTopicEditBtn').hidden = false; const first = topicForm.querySelector('textarea'); if (first) first.focus(); });
+        document.getElementById('cancelTopicEditBtn').addEventListener('click', () => { if (isDirty() && !confirm('수정한 내용을 취소할까요?')) return; getContainer().replaceChildren(); topicCount = 0; JSON.parse(savedTopics).forEach(t => addTopicField(t)); showReceipt(); });
+        document.getElementById('viewSubmittedTopicsBtn').addEventListener('click', showReceipt);
         function isDirty() { return !!verified && JSON.stringify(readTopics()) !== savedTopics; }
         function persistDraft() {
             if (!verified || !isDirty() || draftPaused) return;
@@ -393,6 +411,10 @@
             const stored = draftStore.read(document.getElementById('eventId').value, verified.sid);
             pendingDraft = stored.draft && JSON.stringify(stored.draft.topics) !== savedTopics ? stored.draft : null;
             recovery.hidden = !pendingDraft;
+            receipt.hidden = true; topicForm.hidden = false;
+            document.getElementById('viewSubmittedTopicsBtn').hidden = !(topics.length && pendingDraft);
+            document.getElementById('cancelTopicEditBtn').hidden = !topics.length;
+            if (topics.length) { renderReceipt(topics, false); if (!pendingDraft) showReceipt(); }
             if (pendingDraft) document.getElementById('topicDraftFound').textContent = new Date(pendingDraft.savedAt).toLocaleString('ko-KR') + '에 임시저장한 내용이 있어요. 제출한 내용은 자동으로 덮어쓰지 않습니다.';
             saveStatus.textContent = !stored.ok ? '브라우저 임시저장을 사용할 수 없어요. 작성한 내용을 따로 보관해주세요.' : topics.length ? '제출한 발제문을 불러왔어요.' : '아직 제출되지 않았어요. 작성 후 제출 버튼을 눌러주세요.';
         }
@@ -424,6 +446,7 @@
             if (submitting) return;
             if (isDirty() && !window.confirm('아직 제출하지 않은 내용이 있어요. 본인 확인 정보를 변경할까요?')) return;
             persistDraft();
+            receipt.hidden = true; topicForm.hidden = false;
             verified = null;
             pendingDraft = null; recovery.hidden = true;
             document.getElementById('writeCard').classList.add('hidden');
@@ -474,6 +497,9 @@
                 const done = document.getElementById('emailDone');
                 done.textContent = document.getElementById('knuEmail').value.trim() ? '제출이 완료되었습니다. 나중에 학교 메일 6자리 인증번호로 수정할 수 있어요.' : '제출이 완료되었습니다.';
                 done.classList.remove('hidden');
+                renderReceipt(topics, true); showReceipt();
+                receipt.scrollIntoView({behavior: 'smooth', block: 'start'});
+                document.getElementById('topicReceiptTitle').focus({preventScroll: true});
             } catch (err) {
                 persistDraft();
                 saveStatus.textContent = '제출에 실패했어요. 입력한 내용은 화면에 유지됩니다. 연결을 확인하고 다시 제출해주세요.';

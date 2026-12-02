@@ -17,3 +17,7 @@
 .lms-topics #legacyCodeDetails{margin-top:12px;border:1px solid #c7cdd1;background:#fff}
 .lms-topics #legacyCodeDetails summary{color:#56616a;font-size:13px}
 .lms-topics #legacyCodeDetails .topic-input{width:calc(100% - 32px);margin:0 16px 16px}
+
+.topic-receipt-banner{background:#f2fbf6;border:1px solid #b7e4c7;border-radius:8px;padding:16px 18px;color:#256d44}.topic-receipt-banner h2{margin:8px 0}.topic-receipt-banner p{margin:0}.topic-receipt-pill{display:inline-block;background:#e4f5e8;border:1px solid #b7e4c7;color:#18542c;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}.topic-receipt-field,.topic-receipt-item{padding:14px 0;border-bottom:1px solid #d8dcdf;overflow-wrap:anywhere}.topic-receipt-field p,.topic-receipt-item p,.topic-receipt-item blockquote{white-space:pre-wrap;overflow-wrap:anywhere}.topic-receipt-image{max-width:100%;max-height:300px;object-fit:contain}.topic-receipt-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}@media(max-width:767px){.topic-receipt-actions button,.topic-receipt-actions a{width:100%;min-height:44px}}
+
+[hidden]{display:none!important}

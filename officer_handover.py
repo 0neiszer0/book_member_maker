@@ -435,6 +435,7 @@ def init_officer_handover_routes(app, get_db, login_required):
             status_code=200,
             submitted=True,
             submitted_role=role_name,
+            submitted_payload={key: payload[key] for key in ("role_name", "author_name", "term_cohort", "core_tasks", "role_gap_notes", "hardships_and_tips", "assets_and_links", "common_issues", "next_officer_note") if payload.get(key)},
         )
 
     @app.get("/admin/handover")
