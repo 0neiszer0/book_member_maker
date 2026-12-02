@@ -263,6 +263,9 @@ class QuickSearchAndHandoverTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.headers.get("Cache-Control"), "no-store")
         self.assertIn("인수인계 설문을 제출했습니다.", resp.get_data(as_text=True))
+        self.assertIn("내가 제출한 내용", resp.get_data(as_text=True))
+        self.assertIn("1) 세미나 도서 선정\n2) 발제문 정리", resp.get_data(as_text=True))
+        self.assertIn("공유 드라이브 /학술지원부 폴더", resp.get_data(as_text=True))
         stored = self.fake.rows["officer_handover_responses"]
         self.assertEqual(len(stored), 1)
         self.assertEqual(stored[0]["role_name"], "학술지원부장")

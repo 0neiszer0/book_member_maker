@@ -346,7 +346,7 @@ def init_engagement_routes(app, supabase, login_required, voting_window_for=None
             if email and (not existing.get("knu_email") or existing.get("knu_email") == email):
                 payload["knu_email"] = email
             supabase.table("seminar_reviews").update(payload).eq("id", existing["id"]).execute()
-            return render_review(form, seminar, None, None, guest_done=True, guest_updated=True, **values)
+            return render_review(form, seminar, None, None, guest_done=True, guest_updated=True, submitted_review=joined_review({**existing, **payload}), **values)
         if review_attempts_exceeded(form["id"], "submit", GUEST_SUBMIT_LIMIT, False):
             flash("짧은 시간에 제출이 너무 많습니다. 15분 후 다시 시도해주세요.", "danger")
             return render_review(form, seminar, None, None, status=429, **values)
@@ -367,7 +367,7 @@ def init_engagement_routes(app, supabase, login_required, voting_window_for=None
             payload["knu_email"] = email
         supabase.table("seminar_reviews").insert(payload).execute()
         record_review_attempt(form["id"], "submit", True)
-        return render_review(form, seminar, None, None, guest_done=True, edit_token=None if email else token, email_done=bool(email), **values)
+        return render_review(form, seminar, None, None, guest_done=True, edit_token=None if email else token, email_done=bool(email), submitted_review=joined_review(payload), **values)
 
     @app.context_processor
     def engagement_navigation_context():
@@ -598,7 +598,7 @@ def init_engagement_routes(app, supabase, login_required, voting_window_for=None
                     "reason": note[:500],
                 }).execute()
                 flash("책 추천을 등록했습니다.", "success")
-                return redirect(url_for("book_suggestion_detail", suggestion_id=suggestion["id"]))
+                return redirect(url_for("book_suggestion_detail", suggestion_id=suggestion["id"], submitted="1"))
             except ValueError as exc:
                 flash(str(exc), "danger")
             except Exception as exc:
@@ -811,10 +811,10 @@ def init_engagement_routes(app, supabase, login_required, voting_window_for=None
                 else:
                     supabase.table("seminar_reviews").insert(payload).execute()
                 flash("세미나 후기를 저장했습니다.", "success")
-                return redirect(url_for("seminar_review_form", token=token))
+                return redirect(url_for("seminar_review_form", token=token, **({"updated": "1"} if existing else {"submitted": "1"})))
             except ValueError as exc:
                 flash(str(exc), "danger")
-        return render_review(form, seminar, member, existing, unclaimed=unclaimed)
+        return render_review(form, seminar, member, existing, unclaimed=unclaimed, just_submitted=request.args.get("submitted") == "1", just_updated=request.args.get("updated") == "1")
 
     @app.post("/review/seminar/<uuid:token>/claim")
     def seminar_review_claim(token):
@@ -891,11 +891,13 @@ def init_engagement_routes(app, supabase, login_required, voting_window_for=None
                 else:
                     supabase.table("brick_applications").insert(payload).execute()
                 flash("벽돌책 지원을 저장했습니다.", "success")
-                return redirect(url_for("brick_application_form", token=token))
+                return redirect(url_for("brick_application_form", token=token, **({"updated": "1"} if existing else {"submitted": "1"})))
             except ValueError as exc:
                 flash(str(exc), "danger")
         return render_template(
             "engagement_form.html",
+            just_submitted=request.args.get("submitted") == "1",
+            just_updated=request.args.get("updated") == "1",
             form_kind="brick_application",
             form_row=form,
             context_row=project,
@@ -952,11 +954,15 @@ def init_engagement_routes(app, supabase, login_required, voting_window_for=None
                 else:
                     supabase.table("brick_reviews").insert(payload).execute()
                 flash("벽돌책 후기를 저장했습니다.", "success")
-                return redirect(url_for("brick_review_form", token=token))
+                return redirect(url_for("brick_review_form", token=token, **({"updated": "1"} if existing else {"submitted": "1"})))
             except ValueError as exc:
                 flash(str(exc), "danger")
+        if existing and existing.get("image_path"):
+            existing["image_url"] = review_image_url(supabase, existing)
         return render_template(
             "engagement_form.html",
+            just_submitted=request.args.get("submitted") == "1",
+            just_updated=request.args.get("updated") == "1",
             form_kind="brick_review",
             form_row=form,
             context_row=project,

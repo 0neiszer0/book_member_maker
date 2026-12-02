@@ -1,6 +1,7 @@
 {% extends 'engagement_base.html' %}
 {% set engagement_title = book.title %}
 {% block content %}
+{% if request.args.get("submitted") == "1" %}<div class="eg-receipt-banner" role="status"><span class="eg-receipt-pill">✓ 등록 완료</span><h2>도서 제안이 정상적으로 등록되었습니다.</h2><p>아래에서 내가 제안한 내용을 확인할 수 있습니다.</p></div>{% endif %}
 <section class="eg-panel">
   <div class="eg-book">
     {% if book.cover_path %}<img class="eg-cover" src="{{ engagement_image_url(book.cover_path) }}" alt="{{ book.title }} 표지">{% else %}<div class="eg-cover"></div>{% endif %}

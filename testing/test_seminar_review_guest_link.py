@@ -143,6 +143,9 @@ class GuestSeminarReviewTests(unittest.TestCase):
         code = 'known-legacy-edit-token-for-testing'
         self.assertNotIn(code, str(row))
         self.assertRegex(row["edit_token_hash"], r"^[0-9a-f]{64}$")
+        self.assertIn("내가 제출한 후기", html)
+        self.assertIn("좋았다", html)
+        self.assertIn("손님", html)
         self.assertIn("가입하고 내 후기 모아보기", html)
         self.assertIn("/signup?next=", html)
         self.assertNotIn('id="review-edit-code"', html)
