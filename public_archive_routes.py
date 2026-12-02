@@ -204,6 +204,79 @@ def parse_pre_seminar_markdown(markdown_text: str) -> dict:
     return {"sections": sections, "references": references}
 
 
+def _runs_to_markdown(runs) -> str:
+    out = []
+    for run in runs or []:
+        if not isinstance(run, dict):
+            continue
+        text = str(run.get("text") or "")
+        href = run.get("href")
+        if href:
+            if text == href and not text.endswith((".", ",", ";", ":", "!", "?")):
+                out.append(text)
+            else:
+                out.append(f"[{text}]({href.replace(')', '%29')})")  # the link grammar cannot hold a raw ")"
+        elif run.get("strong"):
+            out.append(f"**{text}**")
+        elif run.get("em"):
+            out.append(f"*{text}*")
+        elif run.get("code"):
+            out.append(f"`{text}`")
+        else:
+            out.append(text)
+    return "".join(out)
+
+
+def _flat_line(text: str) -> str:
+    return re.sub(r"\s*\n\s*", " ", text or "").strip()
+
+
+def sections_to_markdown(sections) -> str:
+    """Archive/DB parsed sections -> Markdown that parse_pre_seminar_markdown reads back equivalently."""
+    lines: list[str] = []
+
+    def gap():
+        if lines and lines[-1] != "":
+            lines.append("")
+
+    for sec in sections or []:
+        if not isinstance(sec, dict):
+            continue
+        try:
+            level = max(1, min(int(sec.get("level") or 2), 3))
+        except (TypeError, ValueError):
+            level = 2
+        heading = _flat_line(_runs_to_markdown(sec.get("heading_runs")) if sec.get("heading_runs") else str(sec.get("heading") or "")) or "개요"
+        gap()
+        lines.append("#" * level + " " + heading)
+        lines.append("")
+        prev = ""
+        for item in sec.get("items") or []:
+            kind = item.get("type")
+            if kind == "table":
+                gap()
+                for index, row in enumerate(item.get("rows") or []):
+                    cells = [_flat_line(str(c)) for c in row]
+                    lines.append("| " + " | ".join(cells) + " |")
+                    if index == 0:
+                        lines.append("|" + "|".join("---" for _ in cells) + "|")
+                lines.append("")
+            elif kind in ("li", "quote"):
+                if prev != kind:
+                    gap()
+                text = _flat_line(_runs_to_markdown(item.get("runs")))
+                lines.append(("- " if kind == "li" else "> ") + text)
+            else:
+                gap()
+                lines.append(_flat_line(_runs_to_markdown(item.get("runs"))))
+                lines.append("")
+            prev = kind
+        gap()
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n" if lines else ""
+
+
 _LEAD_HEADINGS = ("개요", "작품 안내", "작품을 읽기 전에", "3분 요약")
 
 
@@ -667,6 +740,42 @@ def init_public_archive_routes(app, login_required, get_db=None):
             abort(503)
         return get_db()
 
+    def _archive_book(slug: str):
+        return next((b for b in _load_json_snapshot(PRE_SEMINAR_PATH).get("books", []) if b.get("slug") == slug), None)
+
+    @app.get("/api/admin/pre-seminar/source/<slug>")
+    @login_required(role="admin")
+    def admin_pre_seminar_source(slug: str):
+        material = None
+        if get_db is not None:
+            try:
+                rows = get_db().table("pre_seminar_materials").select("*").eq("slug", slug).limit(1).execute().data or []
+            except Exception:
+                rows = []
+            if rows:
+                row = rows[0]
+                sem_id, sem_label = canonicalize_semester(row.get("semester") or "", row.get("semester_label") or "", row.get("seminar_date") or "")
+                material = {"id": str(row["id"]), "slug": row["slug"], "source": "db", "title": row.get("title") or "",
+                            "author": row.get("author") or "", "semester": sem_id, "semester_label": sem_label,
+                            "seminar_date": row.get("seminar_date") or "", "edition_note": row.get("edition_note") or "",
+                            "seminar_week_id": row.get("seminar_week_id") or "",
+                            "is_published": bool(row.get("is_published", True)),
+                            "markdown_body": row.get("markdown_body") or "",
+                            "updated_at": row.get("updated_at") or ""}
+        if material is None:
+            book = _archive_book(slug)
+            if book is None:
+                abort(404)
+            material = {"id": "", "slug": book["slug"], "source": "archive", "title": book.get("title") or "",
+                        "author": book.get("author") or "", "semester": book.get("semester") or "",
+                        "semester_label": book.get("semester_label") or "", "seminar_date": book.get("date") or "",
+                        "edition_note": book.get("edition_note") or "", "seminar_week_id": "",
+                        "is_published": True, "markdown_body": sections_to_markdown(book.get("sections") or []),
+                        "updated_at": ""}
+        resp = jsonify(ok=True, material=material)
+        resp.headers["Cache-Control"] = "private, no-store"
+        return resp
+
     @app.get("/admin/pre-seminar")
     @login_required(role="admin")
     def admin_pre_seminar():
@@ -679,7 +788,18 @@ def init_public_archive_routes(app, login_required, get_db=None):
         if edit_arg and edit is None:
             abort(404)
         prefill = None
-        if week_id and not edit_arg and week_id in week_options_by_id:
+        promote = (request.args.get("promote") or "").strip()
+        if promote and not edit_arg:
+            edit = next((b for b in books if b.get("slug") == promote), None)
+            if edit is None:
+                book = _archive_book(promote)
+                if book is None:
+                    abort(404)
+                prefill = {"slug": book["slug"], "title": book.get("title") or "", "author": book.get("author") or "",
+                           "semester_label": book.get("semester_label") or "", "semester": book.get("semester") or "",
+                           "date": book.get("date") or "", "edition_note": book.get("edition_note") or "",
+                           "markdown_body": sections_to_markdown(book.get("sections") or [])}
+        if week_id and not edit_arg and not promote and week_id in week_options_by_id:
             if request.args.get("new") != "1":
                 edit = next((b for b in books if str(b.get("seminar_week_id") or "") == week_id), None)
             if edit is None:
@@ -688,9 +808,12 @@ def init_public_archive_routes(app, login_required, get_db=None):
                            "semester_label": opt["term_name"], "semester": opt["semester_code"], "date": opt["meeting_date"]}
         return_term = (request.args.get("return_term") or "").strip()
         back_week = week_id or (str(edit.get("seminar_week_id") or "") if edit else "")
+        db_slugs = {b.get("slug") for b in books}
+        archive_books = [{"slug": b.get("slug"), "title": b.get("title") or "", "semester_label": b.get("semester_label") or ""}
+                         for b in _load_json_snapshot(PRE_SEMINAR_PATH).get("books", []) if b.get("slug") not in db_slugs]
         return render_template("admin_pre_seminar.html", books=books, edit=edit, week_options=week_options,
                                week_options_by_id=week_options_by_id, prefill=prefill, return_term=return_term,
-                               back_week=back_week)
+                               back_week=back_week, archive_books=archive_books, promote_slug=promote if prefill else "")
 
     @app.post("/admin/pre-seminar/save")
     @login_required(role="admin")
@@ -718,25 +841,47 @@ def init_public_archive_routes(app, login_required, get_db=None):
         row.update(title=title, markdown_body=body, is_published=data.get("is_published") in (True, "true", "on", "1"), updated_at=datetime.now(timezone.utc).isoformat())
         if seminar_week_id:
             row["seminar_week_id"] = seminar_week_id
+        custom_slug = str(data.get("slug") or "").strip()
+        if custom_slug and not material_id:
+            try:
+                custom_slug = _slugify_material("", custom_slug)
+            except ValueError:
+                return (jsonify(ok=False, error="잘못된 주소입니다."), 400)
+        else:
+            custom_slug = ""
+        if not material_id and custom_slug:
+            existing = db.table(table).select("id,slug").eq("slug", custom_slug).limit(1).execute().data or []
+            if existing:
+                material_id = str(existing[0]["id"])
+        saved_slug = custom_slug
         if material_id:
             if "seminar_week_id" in data:
                 row["seminar_week_id"] = seminar_week_id
-            found = db.table(table).select("id").eq("id", material_id).limit(1).execute().data or []
+            found = db.table(table).select("id,slug").eq("id", material_id).limit(1).execute().data or []
             if not found:
                 abort(404)
+            saved_slug = found[0].get("slug") or saved_slug
             db.table(table).update(row).eq("id", material_id).execute()
+            saved_id = material_id
         else:
-            base = _slugify_material(title)
+            base = custom_slug or _slugify_material(title)
             slug = base
             n = 2
             while db.table(table).select("id").eq("slug", slug).limit(1).execute().data:
                 suffix = f"-{n}"
                 slug = base[:80-len(suffix)].rstrip("-") + suffix
                 n += 1
-            row.update(id=str(uuid.uuid4()), slug=slug, created_by=session.get("user_id"))
+            saved_id = str(uuid.uuid4())
+            saved_slug = slug
+            row.update(id=saved_id, slug=slug, created_by=session.get("user_id"))
             db.table(table).insert(row).execute()
         if request.is_json:
-            return jsonify(ok=True)
+            parsed = parse_pre_seminar_markdown(body)
+            return jsonify(ok=True, id=saved_id, slug=saved_slug, updated_at=row["updated_at"],
+                           is_published=row["is_published"], title=row["title"], author=row["author"],
+                           semester=row["semester"], semester_label=row["semester_label"],
+                           seminar_date=row["seminar_date"], edition_note=row["edition_note"],
+                           outline=build_pre_seminar_outline(parsed["sections"]), references=parsed["references"])
         extra = {}
         return_term = str(data.get("return_term") or "").strip()
         if return_term:

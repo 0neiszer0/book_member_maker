@@ -174,6 +174,25 @@ class PreSeminarPerWeekTests(unittest.TestCase):
         self.login("admin")
         self.assertIn("이 자료 수정", self.client.get("/pre-seminar/my-mind").get_data(as_text=True))
 
+    def test_inline_editor_keeps_week_link_and_stays_staff_only(self):
+        self.add()
+        self.login("member")
+        member_html = self.client.get("/pre-seminar/my-mind").get_data(as_text=True)
+        self.assertNotIn("편집하기", member_html)
+        self.assertNotIn("pre_seminar_editor", member_html)
+        self.login("admin")
+        html = self.client.get("/pre-seminar/my-mind").get_data(as_text=True)
+        self.assertIn("편집하기", html)
+        self.assertIn('data-source-url="/api/admin/pre-seminar/source/my-mind"', html)
+        self.assertNotRegex(html, r'<script[^>]+src="[^"]*pre_seminar_editor')
+        # an inline save sends no seminar_week_id, so the week link must survive it
+        saved = self.client.post("/admin/pre-seminar/save", headers={"X-App-CSRF": "test-csrf"},
+                                 json={"material_id": "m1", "title": "고친 제목", "markdown_body": "## 새 토글\n본문", "is_published": True})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json["slug"], "my-mind")
+        self.assertEqual(self.fake.rows["pre_seminar_materials"][0]["seminar_week_id"], "week")
+        self.assertEqual(self.fake.rows["pre_seminar_materials"][0]["title"], "고친 제목")
+
     def test_detail_guest_hides_week_links_and_member_keeps_them(self):
         self.add()
         self.fake.rows["topic_events"] = [{"id": "event", "seminar_week_id": "week", "is_active": True, "share_token": "t", "created_at": "2026-11-01"}]

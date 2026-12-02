@@ -474,5 +474,149 @@ class Wave13PreSeminarReaderTests(PublicArchiveAndPreSeminarTests):
         self.assertNotIn("---", row["markdown_body"])
 
 
+def _norm_items(secs):
+    """Merge adjacent plain runs and trim, so run segmentation does not matter."""
+    def merge(runs):
+        out = []
+        for run in runs or []:
+            plain = not any(run.get(k) for k in ("href", "strong", "em", "code"))
+            if plain and out and not any(out[-1].get(k) for k in ("href", "strong", "em", "code")):
+                out[-1] = {"text": out[-1]["text"] + run["text"]}
+            else:
+                out.append({**run, "href": run["href"].replace("%29", ")")} if run.get("href") else dict(run))
+        if out and not any(out[0].get(k) for k in ("href", "strong", "em", "code")):
+            out[0]["text"] = out[0]["text"].lstrip()
+        if out and not any(out[-1].get(k) for k in ("href", "strong", "em", "code")):
+            out[-1]["text"] = out[-1]["text"].rstrip()
+        return [r for r in out if r["text"] != ""]
+    norm = []
+    for sec in secs:
+        items = []
+        for item in sec["items"]:
+            items.append((item["type"], item["rows"] if item["type"] == "table" else merge(item["runs"])))
+        norm.append((sec["level"], sec["heading"], items))
+    return norm
+
+
+class Wave18aInlineEditorTests(PublicArchiveAndPreSeminarTests):
+    SLUG = "2026-summer-rashomon"
+    HEADERS = {"X-App-CSRF": "test-csrf"}
+
+    def setUp(self):
+        super().setUp()
+        self.fake.rows["pre_seminar_materials"] = []
+
+    def save_json(self, **over):
+        payload = {"slug": self.SLUG, "title": "라쇼몽", "author": "아쿠타가와", "semester_label": "2026 여름방학",
+                   "seminar_date": "2026-07-16", "markdown_body": "## 새 토글\n\n- 항목 **굵게**\n", "is_published": True}
+        payload.update(over)
+        return self.client.post("/admin/pre-seminar/save", json=payload, headers=self.HEADERS)
+
+    def test_sections_to_markdown_round_trips_all_archive_books(self):
+        from public_archive_routes import parse_pre_seminar_markdown, sections_to_markdown
+        books = json.loads(PRE_SEMINAR_JSON.read_text(encoding="utf-8"))["books"]
+        self.assertGreaterEqual(len(books), 15)
+        for book in books:
+            md = sections_to_markdown(book["sections"])
+            parsed = parse_pre_seminar_markdown(md)
+            self.assertEqual(_norm_items(parsed["sections"]), _norm_items(book["sections"]), book["slug"])
+            self.assertEqual(sections_to_markdown(parsed["sections"]), md, book["slug"] + " idempotent")
+            # (the stored reference list has one legacy truncated URL, so compare as a subset)
+            self.assertLessEqual({r["url"].replace("%29", ")") for r in parsed["references"]}, {r["url"].replace("%29", ")") for r in book["references"]}, book["slug"] + " references")
+
+    def test_source_endpoint_permissions_and_payload(self):
+        url = "/api/admin/pre-seminar/source/" + self.SLUG
+        self.assertIn(self.client.get(url).status_code, (302, 401))
+        self.login("member")
+        self.assertIn(self.client.get(url).status_code, (302, 403))
+        self.login("admin")
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers["Cache-Control"], "private, no-store")
+        mat = resp.json["material"]
+        self.assertEqual((mat["source"], mat["id"], mat["slug"]), ("archive", "", self.SLUG))
+        self.assertIn("## ", mat["markdown_body"])
+        self.assertTrue(mat["title"])
+        self.assertEqual(self.client.get("/api/admin/pre-seminar/source/no-such-book").status_code, 404)
+        self.assertEqual(self.save_json().status_code, 200)
+        mat = self.client.get(url).json["material"]
+        self.assertEqual(mat["source"], "db")
+        self.assertTrue(mat["id"])
+        self.assertIn("새 토글", mat["markdown_body"])
+        self.fake.rows["pre_seminar_materials"][0]["is_published"] = False
+        self.assertFalse(self.client.get(url).json["material"]["is_published"])  # drafts stay editable
+        self.login("officer")
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_archive_promotion_is_idempotent_and_overrides_archive(self):
+        self.login("admin")
+        self.assertEqual(self.client.post("/admin/pre-seminar/save", json={"slug": self.SLUG, "title": "x", "markdown_body": "x"}).status_code, 403)
+        first = self.save_json()
+        self.assertEqual(first.status_code, 200)
+        data = first.json
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["slug"], self.SLUG)
+        self.assertTrue(data["id"])
+        self.assertEqual(data["outline"][0]["heading"], "새 토글")
+        self.assertIn("updated_at", data)
+        self.assertEqual(data["semester"], "2026-여름")
+        rows = self.fake.rows["pre_seminar_materials"]
+        self.assertEqual([r["slug"] for r in rows], [self.SLUG])
+        again = self.save_json(markdown_body="## 두 번째 토글\n\n본문")  # a retry without the new id must not duplicate
+        self.assertEqual(again.json["id"], data["id"])
+        self.assertEqual(len(rows), 1)
+        third = self.save_json(material_id=data["id"], markdown_body="## 세 번째\n\n본문")
+        self.assertEqual(third.json["id"], data["id"])
+        self.assertEqual(len(rows), 1)
+        html = self.client.get("/pre-seminar/" + self.SLUG).get_data(as_text=True)
+        self.assertIn("세 번째", html)
+        self.assertEqual(html.count('href="/pre-seminar/' + self.SLUG + '"'), 1)  # archive entry replaced, not listed twice
+        self.assertEqual(self.save_json(slug="../evil").status_code, 400)
+        self.assertEqual(self.save_json(title="", markdown_body="").status_code, 400)
+
+    def test_edit_button_only_for_staff_and_scripts_stay_lazy(self):
+        self.fake.rows["pre_seminar_materials"] = [{"id": "db1", "slug": "db-book", "title": "DB 책", "author": "", "semester": "2026-2",
+            "semester_label": "2026-2학기", "seminar_date": "2026-11-01", "edition_note": "", "markdown_body": "## 가\n\n나",
+            "is_published": True, "created_at": "2026-11-01T00:00:00Z"}]
+        for slug in (self.SLUG, "db-book"):
+            for role in (None, "member"):
+                if role:
+                    self.login(role)
+                else:
+                    self.client = self.module.app.test_client()
+                html = self.client.get("/pre-seminar/" + slug).get_data(as_text=True)
+                self.assertNotIn("편집하기", html)
+                self.assertNotIn("pre_seminar_editor", html)
+                self.assertNotIn("pre_seminar_md", html)
+                self.assertNotIn("/api/admin/pre-seminar", html)
+        for slug in (self.SLUG, "db-book"):
+            self.login("admin")
+            resp = self.client.get("/pre-seminar/" + slug)
+            html = resp.get_data(as_text=True)
+            self.assertEqual(resp.headers["Cache-Control"], "private, no-store")
+            self.assertIn("편집하기", html)
+            self.assertIn('data-source-url="/api/admin/pre-seminar/source/' + slug + '"', html)
+            self.assertIn('data-editor-js="/static/pre_seminar_editor.js', html)
+            self.assertNotRegex(html, r'<script[^>]+src="[^"]*pre_seminar_(editor|md)')
+            self.assertNotRegex(html, r'<link[^>]+pre_seminar_editor')
+        self.assertIn("promote=" + self.SLUG, self.client.get("/pre-seminar/" + self.SLUG).get_data(as_text=True))
+
+    def test_admin_promote_prefill(self):
+        self.login("admin")
+        html = self.client.get("/admin/pre-seminar?promote=" + self.SLUG).get_data(as_text=True)
+        self.assertIn('name="slug" value="' + self.SLUG + '"', html)
+        self.assertIn('id="markdown-body"', html)
+        self.assertIn("## ", html)
+        self.assertIn("pre_seminar_editor.js", html)
+        self.assertEqual(self.client.get("/admin/pre-seminar?promote=nope").status_code, 404)
+        form = {"csrf_token": "test-csrf", "slug": self.SLUG, "title": "라쇼몽", "markdown_body": "## 승격\n\n본문", "is_published": "on"}
+        self.assertEqual(self.client.post("/admin/pre-seminar/save", data=form).status_code, 303)
+        self.assertEqual(self.client.post("/admin/pre-seminar/save", data=form).status_code, 303)
+        self.assertEqual([r["slug"] for r in self.fake.rows["pre_seminar_materials"]], [self.SLUG])
+        html = self.client.get("/admin/pre-seminar?promote=" + self.SLUG).get_data(as_text=True)
+        self.assertIn('name="material_id" value="' + self.fake.rows["pre_seminar_materials"][0]["id"] + '"', html)
+        self.assertNotIn('name="slug"', html)
+
+
 if __name__ == "__main__":
     unittest.main()

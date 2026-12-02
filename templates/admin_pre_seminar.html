@@ -36,11 +36,17 @@
 .material-editor select:focus-visible{outline:2px solid #d20f17;outline-offset:1px;border-color:#d20f17}
 .material-week{margin:0 0 14px}
 .material-note{font-size:14px;color:#56616a;margin:12px 0 0}
+.material-body{margin:0 0 6px}
+.pse-adminbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:4px 0 8px}
+.pse-adminbar #pse-modehost{margin-left:auto}
+.material-editor .pse-pub input{display:inline-block;width:18px;margin:0}
+.material-archive{margin:10px 0 0;font-size:14px}.material-archive summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}.material-archive ul{margin:0;padding-left:18px;line-height:2}.material-archive a{color:#a80b12}
 .material-preview details{border:1px solid #d8dcdf;border-radius:6px;margin:0 0 8px;padding:0 14px 6px}
 .material-preview details.is-sub{margin:8px 0 8px 12px;background:#fbfcfd;border-color:#e3e6e8}
 .material-preview summary{min-height:40px;display:flex;align-items:center;font-weight:600;cursor:pointer;color:#2d3b45}
 @media(max-width:767px){.material-editor{padding:12px}.material-editor .ui-card{padding:14px}.material-editor input:not([type=checkbox]),.material-editor textarea{font-size:16px;min-height:40px}.material-editor textarea{min-height:260px}.material-actions a,.material-actions button{min-height:40px}.material-preview table{min-width:480px}}
 </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='pre_seminar_editor.css') }}">
 <div class="material-editor">
 <header class="ui-page-header"><div class="ui-page-header-copy"><h1>세미나 사전 자료 등록·관리</h1><p class="ui-page-subtitle"><code>.md</code> 파일을 올리거나 Markdown을 붙여넣어 저장하면 공개 상태일 때 회원용 /pre-seminar에 바로 게시됩니다.</p></div><a class="lms-button" href="{{ url_for('member_pre_seminar') }}">사전 자료실 보기 →</a></header>
 {% if request.args.get('saved') %}<p class="material-status" role="status">저장했습니다.{% if return_term %} <a href="{{ url_for('admin_seminars', term_id=return_term, _anchor=('week-' ~ back_week) if back_week else None) }}">← 세미나 운영으로 돌아가기</a>{% endif %}</p>{% endif %}
@@ -49,6 +55,7 @@
 <form action="{{ url_for('admin_pre_seminar_save') }}" method="post">
 <input type="hidden" name="csrf_token" value="{{ session.get('sensitive_csrf', '') }}">
 <input type="hidden" name="material_id" value="{{ edit.id if edit else '' }}">
+{% if prefill and prefill.slug %}<input type="hidden" name="slug" value="{{ prefill.slug }}">{% endif %}
 {% if return_term %}<input type="hidden" name="return_term" value="{{ return_term }}">{% endif %}
 {% set cur_week = (edit.seminar_week_id if edit else (prefill.seminar_week_id if prefill else '')) %}
 <label class="material-week">연결할 세미나 주차 <select id="seminar-week-id" name="seminar_week_id">
@@ -62,11 +69,13 @@
 <label>학기 표시명 <input name="semester_label" placeholder="2026년 2학기" value="{{ edit.semester_label if edit else (prefill.semester_label if prefill else '') }}"></label>
 <label>학기 코드 <input name="semester" placeholder="2026-2" value="{{ edit.semester if edit else (prefill.semester if prefill else '') }}"></label>
 <label>세미나 날짜 <input type="date" name="seminar_date" value="{{ edit.date if edit else (prefill.date if prefill else '') }}"></label>
-<label>판본/참고 메모 <input name="edition_note" value="{{ edit.edition_note if edit else '' }}"></label>
+<label>판본/참고 메모 <input name="edition_note" value="{{ edit.edition_note if edit else (prefill.edition_note if prefill else '') }}"></label>
 </div>
 <label class="material-publish"><input type="checkbox" name="is_published" {% if not edit or edit.is_published %}checked{% endif %}> 공개</label>
-<label>마크다운 본문 <textarea id="markdown-body" name="markdown_body" maxlength="300000" required>{{ edit.markdown_body if edit else '' }}</textarea></label>
-<p class="material-note"><code>#</code> 큰 단락, <code>##</code>·<code>###</code> 제목은 회원 화면에서 접고 펼치는 토글로 보이며, 끝의 <code>본문 기준:</code>·<code>첨부 OCR</code> 출처 메모는 저장할 때 자동으로 지워지고 <code>---</code> 구분선은 표시되지 않습니다.</p>
+<div class="material-body"><label for="markdown-body">마크다운 본문</label>
+<div class="pse-adminbar" id="pse-adminbar" hidden><span class="pse-pill" id="pse-pill" role="status" aria-live="polite" data-k="saved">저장됨</span><span id="pse-modehost"></span><label class="pse-pub"><input type="checkbox" id="pse-auto" checked><span>자동저장</span></label></div>
+<div id="pse-host"><textarea id="markdown-body" name="markdown_body" maxlength="300000" required>{{ edit.markdown_body if edit else (prefill.markdown_body if prefill and prefill.markdown_body else '') }}</textarea></div></div>
+<p class="material-note">{% if promote_slug %}아카이브 자료를 이 화면에서 저장하면 같은 주소(<code>{{ promote_slug }}</code>)의 DB 자료로 승격되어 기존 아카이브 원문을 대신합니다. {% endif %}편집 화면에서 <code>/</code>로 블록을 추가하고 <kbd>Ctrl</kbd>+<kbd>S</kbd>로 바로 저장할 수 있습니다. <code>#</code> 큰 단락, <code>##</code>·<code>###</code> 제목은 회원 화면에서 접고 펼치는 토글로 보이며, 끝의 <code>본문 기준:</code>·<code>첨부 OCR</code> 출처 메모는 저장할 때 자동으로 지워지고 <code>---</code> 구분선은 표시되지 않습니다.</p>
 <div class="material-actions" style="margin-top:14px"><button type="button" id="preview-button">미리보기</button><button type="submit">저장</button>{% if edit %}<a href="{{ url_for('admin_pre_seminar') }}">새 자료 등록</a>{% endif %}</div>
 </form>
 </section>
@@ -74,18 +83,46 @@
 <section class="ui-card">
 <h2>등록된 DB 사전 자료 목록</h2>
 {% for book in books %}<article class="material-card"><h3>{{ book.title }}</h3><p class="material-meta">{{ book.author }} · {{ book.semester_label }} · {{ book.date }} · <span class="material-pill{% if book.is_published %} is-live{% endif %}">{{ '공개' if book.is_published else '비공개(초안)' }}</span>{% set lw = week_options_by_id.get(book.seminar_week_id|string) if book.seminar_week_id else None %}{% if lw %} · <a class="material-week-link" href="{{ url_for('admin_seminars', term_id=lw.term_id, _anchor='week-' ~ lw.id) }}">연결 세미나: {{ lw.term_name }} · {{ lw.meeting_date }}</a>{% endif %}</p><div class="material-actions"><a href="{{ url_for('member_pre_seminar_book', slug=book.slug) }}">자료 보기</a><a href="{{ url_for('admin_pre_seminar', edit=book.id) }}">수정</a><button type="button" data-id="{{ book.id }}" data-action="toggle">공개 전환</button><button type="button" data-id="{{ book.id }}" data-action="delete">삭제</button></div></article>{% else %}<p class="material-note">등록된 자료가 없습니다.</p>{% endfor %}
-<p class="material-note">기존 15개 아카이브 자료는 사전 자료실에 자동으로 유지됩니다.</p>
+<p class="material-note">기존 15개 아카이브 자료는 사전 자료실에 자동으로 유지됩니다. 수정하려면 아래에서 골라 DB 자료로 승격하세요.</p>
+{% if archive_books %}<details class="material-archive"><summary>아카이브 자료 편집 · 승격 ({{ archive_books|length }}권)</summary><ul>{% for ab in archive_books %}<li><a href="{{ url_for('admin_pre_seminar', promote=ab.slug) }}">{{ ab.title }}</a> <span class="material-meta">{{ ab.semester_label }}</span></li>{% endfor %}</ul></details>{% endif %}
 </section>
 </div>
+<script src="{{ url_for('static', filename='pre_seminar_md.js') }}"></script>
+<script src="{{ url_for('static', filename='pre_seminar_editor.js') }}"></script>
 <script>
 const csrf = {{ session.get('sensitive_csrf', '')|tojson }};
 const body = document.getElementById('markdown-body');
-document.getElementById('md-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{body.value=reader.result; const title=document.getElementById('title'); if(!title.value.trim()){const match=body.value.match(/^#\s+(.+)$/m); title.value=match ? match[1].trim() : file.name.replace(/\.[^.]+$/, '');}}; reader.readAsText(file, 'UTF-8'); });
+const form = body.form;
+let ed = null, ctl = null;
+const existing = !!form.elements.material_id.value;
+const getBody = () => ed ? ed.getMarkdown() : body.value;
+const fieldValues = () => { const out = {}; for (const n of ['material_id','title','author','semester_label','semester','seminar_date','edition_note','seminar_week_id']) { const f = form.elements[n]; if (f) out[n] = f.value.trim(); } out.is_published = !!form.elements.is_published.checked; out.markdown_body = getBody(); return out; };
+if (window.PreSeminarEditor) {
+  const bar = document.getElementById('pse-adminbar'), pill = document.getElementById('pse-pill'), auto = document.getElementById('pse-auto');
+  bar.hidden = false;
+  ed = PreSeminarEditor.mount(document.getElementById('pse-host'), {textarea: body, modeHost: document.getElementById('pse-modehost'), markdown: body.value,
+    backupKey: 'pse:backup:admin:' + (form.elements.material_id.value || form.elements.slug && form.elements.slug.value || 'new'),
+    onChange: () => ctl && ctl.touch(), onSave: () => existing ? ctl.saveNow() : form.requestSubmit()});
+  const send = async (p) => { const r = await fetch({{ url_for('admin_pre_seminar_save')|tojson }}, {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','X-App-CSRF':csrf}, body:JSON.stringify(p)}); if (!r.ok) throw new Error('save'); return r.json(); };
+  const payload = () => { const p = fieldValues(); return p.title && p.markdown_body.trim() ? p : null; };
+  ctl = PreSeminarEditor.createAutosave({enabled: existing, getPayload: payload, initialHash: PreSeminarMD.hash(JSON.stringify(payload() || {})),
+    send,
+    onStatus: (k, t) => { if (pill.textContent !== t) pill.textContent = t; pill.dataset.k = k; }});
+  auto.checked = existing; auto.disabled = !existing; if (!existing) auto.parentElement.hidden = true;
+  auto.addEventListener('change', () => ctl.setEnabled(auto.checked));
+  form.addEventListener('input', e => { if (e.target !== body && !e.target.closest('.pse-root') && e.target.type !== 'file') ctl.touch(); });
+  form.addEventListener('submit', e => { body.value = getBody(); if (!body.value.trim()) { e.preventDefault(); alert('본문을 입력해 주세요.'); return; } ctl.cancel(); ctl.state.dirty = false; });
+  addEventListener('beforeunload', e => { if (ctl.state.dirty) { ed.writeBackup(); e.preventDefault(); e.returnValue = ''; } });
+  form.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !e.target.closest('.pse-root')) { e.preventDefault(); existing ? ctl.saveNow() : form.requestSubmit(); } });
+  const syncStatus = () => { pill.textContent = existing ? '저장됨' : '새 자료 · 저장 버튼으로 등록'; };
+  syncStatus();
+}
+document.getElementById('md-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{body.value=reader.result; if(ed)ed.setMarkdown(reader.result); const title=document.getElementById('title'); if(!title.value.trim()){const match=body.value.match(/^#\s+(.+)$/m); title.value=match ? match[1].trim() : file.name.replace(/\.[^.]+$/, '');}}; reader.readAsText(file, 'UTF-8'); });
 (function(){const sel=document.getElementById('seminar-week-id');if(!sel)return;const map={title:'data-title',author:'data-author',semester_label:'data-semester-label',semester:'data-semester',seminar_date:'data-date'};const form=sel.form;let applied={};
 sel.addEventListener('change',()=>{const opt=sel.selectedOptions[0];if(!opt||!opt.value){return;}for(const [name,attr] of Object.entries(map)){const input=form.elements[name];if(!input)continue;const next=opt.getAttribute(attr)||'';if(!input.value.trim()||input.value===applied[name]){input.value=next;applied[name]=next;}}});})();
 function element(tag, text){const el=document.createElement(tag); if(text !== undefined)el.textContent=text; return el;}
 function appendRuns(parent,runs){for(const run of runs){let el;if(run.href){el=element('a',run.text);el.href=run.href;el.target='_blank';el.rel='noopener noreferrer';}else if(run.strong)el=element('strong',run.text);else if(run.em)el=element('em',run.text);else if(run.code)el=element('code',run.text);else el=document.createTextNode(run.text);parent.append(el);}}
-document.getElementById('preview-button').addEventListener('click',async()=>{const panel=document.getElementById('preview');panel.hidden=false;panel.replaceChildren();try{const response=await fetch({{ url_for('admin_pre_seminar_preview')|tojson }},{method:'POST',headers:{'Content-Type':'application/json','X-App-CSRF':csrf},body:JSON.stringify({markdown_body:body.value})});if(!response.ok)throw Error();const data=await response.json();let parentToggle=null;for(const sec of data.sections){let target=panel;if(sec.level===1){panel.append(element('h3',sec.heading));parentToggle=null;}else{const d=element('details');d.open=true;d.append(element('summary',sec.heading));if(sec.level>=3&&parentToggle){d.className='is-sub';parentToggle.append(d);}else{panel.append(d);parentToggle=d;}target=d;}let list=null;for(const item of sec.items){let el;if(item.type==='li'){if(!list){list=element('ul');target.append(list);}const li=element('li');appendRuns(li,item.runs);list.append(li);continue;}list=null;if(item.type==='table'){el=element('table');for(const row of item.rows){const tr=element('tr');for(const cell of row)tr.append(element('td',cell));el.append(tr);}}else{el=element(item.type==='quote'?'blockquote':'p');appendRuns(el,item.runs);}target.append(el);}}if(data.references.length){panel.append(element('h3','참고 링크 바로가기'));const ul=element('ul');for(const ref of data.references){const li=element('li');appendRuns(li,[{text:ref.title,href:ref.url}]);ul.append(li);}panel.append(ul);}}catch(e){panel.textContent='미리보기를 불러오지 못했습니다.';}});
+document.getElementById('preview-button').addEventListener('click',async()=>{const panel=document.getElementById('preview');panel.hidden=false;panel.replaceChildren();try{const response=await fetch({{ url_for('admin_pre_seminar_preview')|tojson }},{method:'POST',headers:{'Content-Type':'application/json','X-App-CSRF':csrf},body:JSON.stringify({markdown_body:getBody()})});if(!response.ok)throw Error();const data=await response.json();let parentToggle=null;for(const sec of data.sections){let target=panel;if(sec.level===1){panel.append(element('h3',sec.heading));parentToggle=null;}else{const d=element('details');d.open=true;d.append(element('summary',sec.heading));if(sec.level>=3&&parentToggle){d.className='is-sub';parentToggle.append(d);}else{panel.append(d);parentToggle=d;}target=d;}let list=null;for(const item of sec.items){let el;if(item.type==='li'){if(!list){list=element('ul');target.append(list);}const li=element('li');appendRuns(li,item.runs);list.append(li);continue;}list=null;if(item.type==='table'){el=element('table');for(const row of item.rows){const tr=element('tr');for(const cell of row)tr.append(element('td',cell));el.append(tr);}}else{el=element(item.type==='quote'?'blockquote':'p');appendRuns(el,item.runs);}target.append(el);}}if(data.references.length){panel.append(element('h3','참고 링크 바로가기'));const ul=element('ul');for(const ref of data.references){const li=element('li');appendRuns(li,[{text:ref.title,href:ref.url}]);ul.append(li);}panel.append(ul);}}catch(e){panel.textContent='미리보기를 불러오지 못했습니다.';}});
 document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',async()=>{if(button.dataset.action==='delete'&&!confirm('이 자료를 삭제하시겠습니까?'))return;const response=await fetch('/api/admin/pre-seminar/'+encodeURIComponent(button.dataset.id)+'/'+button.dataset.action,{method:'POST',headers:{'X-App-CSRF':csrf}});if(response.ok)location.reload();else alert('요청을 처리하지 못했습니다.');}));
 </script>
 {% endblock %}

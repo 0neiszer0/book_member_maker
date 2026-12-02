@@ -218,6 +218,7 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
 
     <section class="pre-detail" aria-label="선택된 도서 세미나 전 자료">
       {% if active_book %}
+      <div id="pre-read">
       <header class="pre-detail-head">
         {% set eyebrow = [active_book.semester_label, active_book.date, active_book.author]|select|join(' · ') %}
         {% if eyebrow %}<p class="pre-eyebrow">{{ eyebrow }}</p>{% endif %}
@@ -227,7 +228,8 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
         <div class="pre-detail-actions">
           {% if linked_week %}<a class="lms-button" href="{{ url_for('seminars', term_id=linked_week.term_id, week_id=linked_week.week_id, _anchor='week-' ~ linked_week.week_id) }}">← 해당 세미나로 돌아가기</a>{% endif %}
           {% if linked_week and linked_week.topic_event_id %}<a class="lms-button" href="{{ url_for('member_topic_reader', event_id=linked_week.topic_event_id) }}">이 세미나 발제문 보기</a>{% endif %}
-          {% if is_staff and active_book.source == 'db' %}<a class="lms-button" href="{{ url_for('admin_pre_seminar', edit=active_book.id) }}">이 자료 수정</a>{% endif %}
+          {% if is_staff %}<button type="button" class="lms-button lms-button-primary" id="pre-edit-btn" data-source-url="{{ url_for('admin_pre_seminar_source', slug=active_book.slug) }}" data-save-url="{{ url_for('admin_pre_seminar_save') }}" data-csrf="{{ session.get('sensitive_csrf', '') }}" data-editor-css="{{ url_for('static', filename='pre_seminar_editor.css') }}" data-editor-md-js="{{ url_for('static', filename='pre_seminar_md.js') }}" data-editor-js="{{ url_for('static', filename='pre_seminar_editor.js') }}">편집하기</button>{% endif %}
+          {% if is_staff and active_book.source == 'db' %}<a class="lms-button" href="{{ url_for('admin_pre_seminar', edit=active_book.id) }}">이 자료 수정</a>{% elif is_staff %}<a class="lms-button" href="{{ url_for('admin_pre_seminar', promote=active_book.slug) }}">관리 페이지</a>{% endif %}
           {% if has_archive_book %}<a class="lms-button" href="{{ url_for('public_archive_book', slug=active_book.slug) }}">발제문·토의 기록 보기</a>{% endif %}
           {% if not is_logged_in %}<a class="lms-button" href="{{ login_url }}">로그인하고 발제문·세미나 일정 보기 →</a>{% endif %}
         </div>
@@ -257,6 +259,7 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
       </section>
       {% endif %}
 
+      </div>
       {% if not is_logged_in %}
       <section class="pre-login-cta" aria-labelledby="pre-login-title">
         <p class="pre-login-eyebrow">책 먹는 호반우 회원이라면</p>
@@ -288,11 +291,11 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
   var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function toggles(){return detail?detail.querySelectorAll('details.pre-toggle'):[];}
   function sync(){
-    if(!btn)return;
+    var b=document.getElementById('pre-toggle-all');if(!b)return;
     var all=toggles(),open=all.length>0;
     for(var i=0;i<all.length;i++){if(!all[i].open){open=false;break;}}
-    btn.textContent=open?'모두 접기':'모두 펼치기';
-    btn.setAttribute('aria-pressed',open?'true':'false');
+    b.textContent=open?'모두 접기':'모두 펼치기';
+    b.setAttribute('aria-pressed',open?'true':'false');
   }
   function reveal(id){
     var target=document.getElementById(id);
@@ -300,23 +303,26 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
     for(var el=target;el&&el!==detail;el=el.parentElement){if(el.tagName==='DETAILS')el.open=true;}
     return target;
   }
-  if(btn){
-    btn.addEventListener('click',function(){
-      var open=btn.getAttribute('aria-pressed')!=='true',all=toggles();
-      for(var i=0;i<all.length;i++)all[i].open=open;
-      sync();
-    });
+  if(detail){
     detail.addEventListener('toggle',sync,true);
     sync();
   }
-  document.querySelectorAll('.pre-jump-pill').forEach(function(pill){
-    pill.addEventListener('click',function(e){
+  if(detail)detail.addEventListener('click',function(e){
+    var pill=e.target.closest&&e.target.closest('.pre-jump-pill');
+    if(pill){
       var id=(pill.getAttribute('href')||'').slice(1),target=reveal(id);
       if(!target)return;
       e.preventDefault();
       target.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});
       if(history.replaceState)history.replaceState(null,'','#'+id);
-    });
+      return;
+    }
+    var all=e.target.closest&&e.target.closest('#pre-toggle-all');
+    if(all){
+      var open=all.getAttribute('aria-pressed')!=='true',list=toggles();
+      for(var i=0;i<list.length;i++)list[i].open=open;
+      sync();
+    }
   });
   if(location.hash.length>1){var hit=reveal(decodeURIComponent(location.hash.slice(1)));if(hit)hit.scrollIntoView({block:'start'});}
   var filter=document.getElementById('pre-book-filter');
@@ -337,4 +343,42 @@ body.public-shell .pre-shell{margin:0 auto;padding:14px 0 36px}
   }
 })();
 </script>
+{% if is_staff and active_book %}
+<script>
+(function(){
+  var edit=document.getElementById('pre-edit-btn'),detail=document.querySelector('.pre-detail'),read=document.getElementById('pre-read');
+  if(!edit||!detail||!read)return;
+  var assets=null,session=null;
+  function addScript(src){return new Promise(function(ok,fail){var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=function(){fail(new Error(src));};document.head.appendChild(s);});}
+  function addCss(href){return new Promise(function(ok,fail){var l=document.createElement('link');l.rel='stylesheet';l.href=href;l.onload=ok;l.onerror=function(){fail(new Error(href));};document.head.appendChild(l);});}
+  function load(){
+    if(window.PreSeminarEditor)return Promise.resolve();
+    if(!assets)assets=Promise.all([addCss(edit.dataset.editorCss),addScript(edit.dataset.editorMdJs).then(function(){return addScript(edit.dataset.editorJs);})]).catch(function(e){assets=null;throw e;});
+    return assets;
+  }
+  function source(){return fetch(edit.dataset.sourceUrl,{credentials:'same-origin',headers:{'Accept':'application/json'}}).then(function(r){if(!r.ok)throw new Error('source '+r.status);return r.json();});}
+  ['pointerenter','focus','touchstart'].forEach(function(n){edit.addEventListener(n,function(){load().catch(function(){});},{once:true,passive:true});});
+  function start(){
+    if(session)return;
+    edit.disabled=true;edit.textContent='여는 중…';
+    Promise.all([load(),source()]).then(function(r){
+      session=window.PreSeminarEditor.mountInline(detail,{
+        read:read,material:r[1].material,saveUrl:edit.dataset.saveUrl,csrf:edit.dataset.csrf,
+        onRendered:function(s){
+          document.title=s.title+document.title.slice(document.title.indexOf(' · '));
+          var link=document.querySelector('.pre-book-link[aria-current="page"]');
+          if(link&&link.firstChild)link.firstChild.nodeValue=' '+s.title+' ';
+          var cur=document.querySelector('.pre-catalog-cur strong');if(cur)cur.textContent=s.title;
+          if(document.getElementById('pre-toggle-all'))detail.dispatchEvent(new Event('toggle'));
+        },
+        onExit:function(){session=null;edit.disabled=false;edit.textContent='편집하기';edit.focus();}
+      });
+      edit.textContent='편집 중';
+    }).catch(function(){edit.disabled=false;edit.textContent='편집하기';alert('편집기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');});
+  }
+  edit.addEventListener('click',start);
+  if(/[?&]edit=1(?:&|$)/.test(location.search))start();
+})();
+</script>
+{% endif %}
 {% endblock %}
