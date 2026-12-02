@@ -3,7 +3,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from flask import Flask, url_for
+from flask import Flask, session, url_for
+from session_cookie import QuietRefreshSessionInterface
 from static_assets import install_static_assets, validate_static_assets
 
 
@@ -94,6 +95,31 @@ class StaticAssetReleaseTests(unittest.TestCase):
             head = client.head('/static/' + new['prefix'] + '/lms.css')
             self.assertEqual(head.headers['X-App-Static-Immutable'], '1')
             head.close()
+
+    def test_session_save_preserves_immutability_only_without_set_cookie(self):
+        self.app.secret_key = 'test-only'
+        self.app.session_interface = QuietRefreshSessionInterface()
+        install_static_assets(self.app)
+
+        @self.app.before_request
+        def read_session():
+            if session.get('change_on_request'):
+                session['changed'] = True
+
+        path = '/static/' + self.manifest['prefix'] + '/lms.css'
+        with self.app.test_client() as client:
+            anonymous = client.head(path, buffered=True)
+            self.assertEqual(anonymous.headers['X-App-Static-Immutable'], '1')
+            self.assertNotIn('Cookie', anonymous.vary)
+            self.assertNotIn('Set-Cookie', anonymous.headers)
+
+            with client.session_transaction() as state:
+                state['change_on_request'] = True
+            modified = client.head(path, buffered=True)
+            self.assertIn('Set-Cookie', modified.headers)
+            self.assertIn('Cookie', modified.vary)
+            self.assertNotIn('X-App-Static-Immutable', modified.headers)
+            self.assertEqual(modified.headers['Cache-Control'], 'private, no-store')
 
     def test_unverified_static_responses_never_claim_immutability(self):
         new = self.release({'lms.css': b'body{color:blue}'})

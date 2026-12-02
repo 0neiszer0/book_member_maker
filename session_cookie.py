@@ -38,6 +38,18 @@ class QuietRefreshSessionInterface(SecureCookieSessionInterface):
             session.baseline_snapshot = self._snapshot(session)
         return session
 
+    def save_session(self, app, session, response):
+        super().save_session(app, session, response)
+        if response.headers.get('X-App-Static-Immutable') != '1':
+            return
+
+        # Flask may add Vary: Cookie after the static response hook runs.
+        if 'Set-Cookie' in response.headers:
+            response.headers.pop('X-App-Static-Immutable')
+            response.headers['Cache-Control'] = 'private, no-store'
+        else:
+            response.vary.discard('Cookie')
+
     def _snapshot(self, session):
         try:
             return self.serializer.dumps(dict(session))
