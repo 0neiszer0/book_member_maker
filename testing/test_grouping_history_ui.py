@@ -13,7 +13,7 @@ class GroupingHistoryUiContracts(unittest.TestCase):
         cls.results_source = (ROOT / 'templates' / 'bookclub_ga_results.html').read_text(encoding='utf-8')
         cls.record_source = (ROOT / 'templates' / 'records_seminar_detail.html').read_text(encoding='utf-8')
         cls.editor_source = (ROOT / 'static' / 'group_editor.js').read_text(encoding='utf-8')
-        cls.editor_css = (ROOT / 'static' / 'group_editor.css').read_text(encoding='utf-8')
+        cls.editor_css = (ROOT / 'static' / 'lms_groups.css').read_text(encoding='utf-8')
 
     def test_no_shows_are_removed_from_meeting_statistics(self):
         self.assertIn('def _effective_group_history_rows():', self.app_source)
@@ -67,7 +67,9 @@ class GroupingHistoryUiContracts(unittest.TestCase):
         self.assertIn('.groups-page .member-row>span{min-width:0;overflow-wrap:anywhere}', stylesheet)
 
     def test_saved_record_can_recreate_group_capture(self):
-        self.assertIn('html2canvas/1.4.1/html2canvas.min.js', self.record_source)
+        self.assertIn("data-html2canvas-src=\"{{ url_for('static', filename='html2canvas.js') }}\"", self.record_source)
+        self.assertNotIn('cdnjs.cloudflare.com', self.record_source)
+        self.assertIn('_loadHtml2Canvas', self.editor_source)
         self.assertIn('PNG 다시 만들기', self.record_source)
         self.assertIn('async function captureSavedGroups()', self.record_source)
         self.assertIn("canvas.toDataURL('image/png')", self.editor_source)

@@ -4,15 +4,14 @@
 <link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="app-layout" content="canvas"><meta name="color-scheme" content="light"><meta name="theme-color" content="#d20f17">
 <title>{% block title %}책 먹는 호반우{% endblock %}</title>
+<link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/NotoSansKR-latin.woff2') }}">
 <link rel="stylesheet" href="{{ url_for('static',filename='lms.css') }}">
 <link rel="stylesheet" href="{{ url_for('static',filename='lms_ui_tokens.css') }}">
-<link rel="stylesheet" href="{{ url_for('static',filename='lms_feedback.css') }}">
-<script defer src="{{ url_for('static',filename='lms_feedback.js') }}"></script>
-<link rel="stylesheet" href="{{ url_for('static',filename='lms_improvements.css') }}">
+{% if not lms_isolated_auth|default(false) %}<link rel="stylesheet" href="{{ url_for('static',filename='lms_feedback.css') }}"><script defer src="{{ url_for('static',filename='lms_feedback.js') }}"></script><link rel="stylesheet" href="{{ url_for('static',filename='lms_improvements.css') }}">{% endif %}
 {% if not lms_isolated_auth|default(false) %}<link rel="stylesheet" href="{{ url_for('static',filename='quick_search.css') }}">{% endif %}
-<script defer src="{{ url_for('static',filename='member_notifications.js') }}"></script>
+{% if not lms_isolated_auth|default(false) %}<script defer src="{{ url_for('static',filename='member_notifications.js') }}"></script>{% endif %}
 {% block head %}{% endblock %}
-<script defer src="{{ url_for('static',filename='lms_navigation.js') }}"></script>
+{% if not lms_isolated_auth|default(false) %}<script defer src="{{ url_for('static',filename='lms_navigation.js') }}"></script>{% endif %}
 <script defer src="{{ url_for('static',filename='lms_flash.js') }}"></script>
 {% if not lms_isolated_auth|default(false) %}<script defer src="{{ url_for('static',filename='quick_search.js') }}"></script>{% endif %}
 </head><body class="lms-page lms-nav-expanded {% if lms_isolated_auth|default(false) %}lms-isolated-auth{% endif %} {% if lms_course %}lms-course-page{% endif %} {% if lms_aside %}lms-has-aside{% endif %} {% if lms_page == 'dashboard' %}lms-dashboard-page{% endif %}" data-lms-page="{{ lms_page|default('content') }}">

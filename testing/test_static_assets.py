@@ -69,6 +69,73 @@ class StaticAssetReleaseTests(unittest.TestCase):
             self.assertEqual(client.get('/static/'+new['prefix']+'/lms.css', buffered=True).data, b'body{color:blue}')
             self.assertEqual(client.get('/static/_v/'+'0'*64+'/lms.css').status_code, 404)
 
+    def test_verified_versioned_files_are_marked_immutable_even_for_retained_releases(self):
+        old = self.manifest
+        new = self.release({'lms.css': b'body{color:blue}', 'fonts/NotoSansKR-latin.woff2': b'font'})
+        install_static_assets(self.app)
+
+        @self.app.after_request
+        def add_cookie_vary(response):
+            response.headers['Vary'] = 'Cookie, Accept-Encoding' if response.mimetype == 'text/css' else 'Cookie'
+            return response
+
+        with self.app.test_client() as client:
+            for prefix in (new['prefix'], old['prefix']):
+                response = client.get('/static/' + prefix + '/lms.css')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers['Cache-Control'], 'public, max-age=31536000, immutable')
+                self.assertEqual(response.headers['X-App-Static-Immutable'], '1')
+                self.assertEqual(response.headers['Vary'], 'Accept-Encoding')
+                response.close()
+            font = client.get('/static/' + new['prefix'] + '/fonts/NotoSansKR-latin.woff2')
+            self.assertEqual(font.headers['X-App-Static-Immutable'], '1')
+            self.assertNotIn('Vary', font.headers)
+            font.close()
+            head = client.head('/static/' + new['prefix'] + '/lms.css')
+            self.assertEqual(head.headers['X-App-Static-Immutable'], '1')
+            head.close()
+
+    def test_unverified_static_responses_never_claim_immutability(self):
+        new = self.release({'lms.css': b'body{color:blue}'})
+        (self.root / 'static' / 'lms.css').write_bytes(b'body{color:blue}')
+        install_static_assets(self.app)
+        stray = self.root / 'static' / '_v' / ('b' * 64)
+        stray.mkdir(parents=True)
+        (stray / 'lms.css').write_bytes(b'old')
+        (stray / 'notes.txt').write_bytes(b'private')
+        outside = self.root / 'outside.css'
+        outside.write_bytes(b'secret')
+        symlinked = True
+        try:
+            (stray / 'link.css').symlink_to(outside)
+        except (OSError, NotImplementedError):
+            symlinked = False
+        digest_only = self.root / 'static' / new['prefix'] / 'extra.css'
+        digest_only.write_bytes(b'not in manifest')
+        paths = [
+            '/static/' + new['prefix'] + '/lms.css?v=1',
+            '/static/_v/' + '0' * 64 + '/lms.css',
+            '/static/_v/' + 'b' * 64 + '/notes.txt',
+            '/static/_v/' + 'b' * 64 + '/missing.css',
+            '/static/' + new['prefix'] + '/extra.css',
+            '/static/lms.css',
+        ]
+        if symlinked:
+            paths.append('/static/_v/' + 'b' * 64 + '/link.css')
+        with self.app.test_client() as client:
+            for path in paths:
+                with self.subTest(path=path):
+                    response = client.get(path)
+                    self.assertNotIn('X-App-Static-Immutable', response.headers)
+                    self.assertNotIn('immutable', response.headers.get('Cache-Control', ''))
+                    response.close()
+            post = client.post('/static/' + new['prefix'] + '/lms.css')
+            self.assertNotIn('X-App-Static-Immutable', post.headers)
+            ok = client.get('/static/_v/' + 'b' * 64 + '/lms.css')
+            self.assertEqual(ok.headers['X-App-Static-Immutable'], '1')
+            ok.close()
+            post.close()
+
     def test_public_icons_use_immutable_urls_and_normalize_svg_line_endings(self):
         manifest = self.release({'icons/favicon.svg': b'<svg/>\n', 'icons/favicon-32.png': b'png'})
         (self.root/'static/icons/favicon.svg').write_bytes(b'<svg/>\r\n')

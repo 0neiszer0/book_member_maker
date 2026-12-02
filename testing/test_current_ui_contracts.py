@@ -78,9 +78,10 @@ class CurrentUiContractsTest(unittest.TestCase):
         self.assertIn('type="text" inputmode="email"', macro)
         self.assertIn('data-knu-email-input', macro)
         self.assertIn('aria-hidden="true">@knu.ac.kr</span>', macro)
-        for stylesheet in ("lms_auth.css", "lms_engagement.css"):
-            self.assertIn("@import url('knu_email.css');", self.read(f"static/{stylesheet}"))
-        self.assertIn(".knu-email-group:focus-within", self.read("static/knu_email.css"))
+        for stylesheet in ("lms_auth.css", "lms_engagement.css", "lms_room.css", "lms_topics.css"):
+            css = self.read(f"static/{stylesheet}")
+            self.assertNotIn("@import url('knu_email.css')", css)
+            self.assertIn(".knu-email-group:focus-within", css)
 
     def test_seminar_reviews_are_managed_in_seminar_screen(self):
         seminars = self.read("templates/admin_seminars.html")

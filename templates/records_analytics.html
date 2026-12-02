@@ -5,7 +5,7 @@
 {% block title %}활동 통계 · 기록·통계{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='lms_records.css') }}">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+<script defer src="{{ url_for('static', filename='chart.js') }}"></script>
 {% endblock %}
 {% block content %}
 <div class="records-page">
@@ -119,62 +119,64 @@
     <script>
         const theme = getComputedStyle(document.querySelector('.records-page'));
         const themeColor = (name, fallback) => theme.getPropertyValue(name).trim() || fallback;
-        Chart.defaults.color = themeColor('--lms-muted', '#56616a');
-        Chart.defaults.borderColor = themeColor('--lms-line', '#c7cdd1');
-        Chart.defaults.font.family = "Pretendard, 'Noto Sans KR', sans-serif";
+        window.addEventListener('DOMContentLoaded', () => {
+            Chart.defaults.color = themeColor('--lms-muted', '#56616a');
+            Chart.defaults.borderColor = themeColor('--lms-line', '#c7cdd1');
+            Chart.defaults.font.family = "Pretendard, 'Noto Sans KR', sans-serif";
 
-        const PALETTE = ['#d20f17', '#2d3b45', '#30734c', '#b45500', '#56616a', '#8060a0'];
+            const PALETTE = ['#d20f17', '#2d3b45', '#30734c', '#b45500', '#56616a', '#8060a0'];
 
-        function makePie(canvasId, labels, data) {
-            new Chart(document.getElementById(canvasId), {
-                type: 'doughnut',
-                data: {
-                    labels,
-                    datasets: [{
-                        data,
-                        backgroundColor: labels.map((_, i) => PALETTE[i % PALETTE.length]),
-                        borderColor: themeColor('--lms-surface', '#ffffff'),
-                        borderWidth: 2,
-                    }],
-                },
-                options: { responsive: true, plugins: { legend: { position: 'bottom' } } },
-            });
-        }
+            function makePie(canvasId, labels, data) {
+                new Chart(document.getElementById(canvasId), {
+                    type: 'doughnut',
+                    data: {
+                        labels,
+                        datasets: [{
+                            data,
+                            backgroundColor: labels.map((_, i) => PALETTE[i % PALETTE.length]),
+                            borderColor: themeColor('--lms-surface', '#ffffff'),
+                            borderWidth: 2,
+                        }],
+                    },
+                    options: { responsive: true, plugins: { legend: { position: 'bottom' } } },
+                });
+            }
 
-        function makeBar(canvasId, labels, data, color) {
-            new Chart(document.getElementById(canvasId), {
-                type: 'bar',
-                data: {
-                    labels,
-                    datasets: [{
-                        data, backgroundColor: color, borderColor: color, borderWidth: 1,
-                    }],
-                },
-                options: {
-                    responsive: true,
-                    plugins: { legend: { display: false } },
-                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } },
-                },
-            });
-        }
+            function makeBar(canvasId, labels, data, color) {
+                new Chart(document.getElementById(canvasId), {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [{
+                            data, backgroundColor: color, borderColor: color, borderWidth: 1,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } },
+                    },
+                });
+            }
 
-        const genreData = {{ genre_counts | tojson }};
-        const monthlyData = {{ monthly_counts | tojson }};
-        const bbMonthly = {{ bb_monthly | tojson }};
-        const sgMonthly = {{ sg_monthly | tojson }};
+            const genreData = {{ genre_counts | tojson }};
+            const monthlyData = {{ monthly_counts | tojson }};
+            const bbMonthly = {{ bb_monthly | tojson }};
+            const sgMonthly = {{ sg_monthly | tojson }};
 
-        if (Object.keys(genreData).length) {
-            makePie('genreChart', Object.keys(genreData), Object.values(genreData));
-        }
-        if (Object.keys(monthlyData).length) {
-            makeBar('monthlyChart', Object.keys(monthlyData), Object.values(monthlyData), '#d20f17');
-        }
-        if (Object.keys(bbMonthly).length) {
-            makeBar('bbMonthlyChart', Object.keys(bbMonthly), Object.values(bbMonthly), '#b45500');
-        }
-        if (Object.keys(sgMonthly).length) {
-            makeBar('sgMonthlyChart', Object.keys(sgMonthly), Object.values(sgMonthly), '#56616a');
-        }
+            if (Object.keys(genreData).length) {
+                makePie('genreChart', Object.keys(genreData), Object.values(genreData));
+            }
+            if (Object.keys(monthlyData).length) {
+                makeBar('monthlyChart', Object.keys(monthlyData), Object.values(monthlyData), '#d20f17');
+            }
+            if (Object.keys(bbMonthly).length) {
+                makeBar('bbMonthlyChart', Object.keys(bbMonthly), Object.values(bbMonthly), '#b45500');
+            }
+            if (Object.keys(sgMonthly).length) {
+                makeBar('sgMonthlyChart', Object.keys(sgMonthly), Object.values(sgMonthly), '#56616a');
+            }
+        });
         document.getElementById('rebuild-matrix').addEventListener('click', async (event) => {
             if (!confirm('전체 세미나 이력을 기준으로 만남 횟수와 마지막 만남일을 다시 계산할까요?')) return;
             event.currentTarget.disabled = true;

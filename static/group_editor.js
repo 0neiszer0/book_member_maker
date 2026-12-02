@@ -164,8 +164,28 @@
         } catch (error) { scope.alert(error.message || '편성 제한을 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'); return false; }
     }
 
+    let html2canvasLoading = null;
+    function _loadHtml2Canvas(src) {
+        if (typeof scope.html2canvas === 'function') return Promise.resolve();
+        if (!html2canvasLoading) {
+            html2canvasLoading = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.onload = () => typeof scope.html2canvas === 'function' ? resolve() : reject(new Error('load'));
+                script.onerror = () => reject(new Error('load'));
+                document.head.appendChild(script);
+            }).catch(error => { html2canvasLoading = null; throw error; });
+        }
+        return html2canvasLoading;
+    }
+
     async function capture(options) {
-        if (typeof scope.html2canvas !== 'function') throw new Error('캡처 기능을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+        const loadError = '캡처 기능을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.';
+        if (typeof scope.html2canvas !== 'function') {
+            const marked = typeof document !== 'undefined' ? document.querySelector('[data-html2canvas-src]') : null;
+            const src = options.html2canvasSrc || (marked && marked.dataset.html2canvasSrc) || '/static/html2canvas.js';
+            try { await _loadHtml2Canvas(src); } catch (error) { throw new Error(loadError); }
+        }
         const container = document.createElement('div');
         const groups = options.groups;
         Object.assign(container.style, {position: 'fixed', top: '0px', left: '0px', zIndex: '-1', width: '900px', padding: '44px', backgroundColor: '#FAF6EC', color: '#2A241B', fontFamily: "'Pretendard', sans-serif", boxSizing: 'border-box', pointerEvents: 'none', lineHeight: '1.5'});

@@ -617,7 +617,9 @@ class Wave18aInlineEditorTests(PublicArchiveAndPreSeminarTests):
             self.assertIn('class="pre-detail pre-staff"', html)
             self.assertIn("requestIdleCallback", html)
             self.assertNotIn('rel="prefetch"', html)
-            self.assertNotIn('rel="preload"', html)
+            # Only the shared latin font preload is allowed; no editor script/style preloads.
+            self.assertNotRegex(html, r'<link[^>]+rel="preload"[^>]+as="(?!font")')
+            self.assertNotIn('NotoSansKR-kr', html)
         self.assertIn("promote=" + self.SLUG, self.client.get("/pre-seminar/" + self.SLUG).get_data(as_text=True))
 
     def test_admin_promote_prefill(self):

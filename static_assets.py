@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+from flask import request
+
 PUBLIC_FILE = re.compile(r'(?:[\w-]+\.(?:css|js)|fonts/[\w-]+\.woff2|fonts/(?:Lato|NotoSansKR)-OFL\.txt|icons/(?:favicon(?:\.svg|-32\.png)|icon-(?:192|512)\.png)|og/club-preview(?:-v2)?\.png)', re.ASCII)
 
 
@@ -61,5 +63,43 @@ def install_static_assets(app, manifest_path=None):
         name = values.get('filename')
         if endpoint == 'static' and name in files:
             values['filename'] = manifest['prefix'] + '/' + name
+
+    static_root = Path(app.static_folder).resolve()
+    versioned_root = static_root / '_v'
+    versioned_path = re.compile(r'/static/_v/([0-9a-f]{64})/(.+)', re.ASCII)
+
+    @app.after_request
+    def mark_immutable_versioned_static(response):
+        """Vouch for exact digest/file pairs so the edge may cache origin fallbacks."""
+        if (request.method not in ('GET', 'HEAD') or response.status_code != 200 or request.query_string
+                or 'Set-Cookie' in response.headers or 'Location' in response.headers):
+            return response
+        match = versioned_path.fullmatch(request.path)
+        if not match:
+            return response
+        digest, name = match.groups()
+        if not PUBLIC_FILE.fullmatch(name) or (digest == manifest['digest'] and name not in files):
+            return response
+        candidate = versioned_root / digest / name
+        try:
+            node = candidate
+            while node != versioned_root:
+                if node.is_symlink():
+                    return response
+                node = node.parent
+            if (versioned_root.is_symlink() or not candidate.is_file()
+                    or not candidate.resolve().is_relative_to(versioned_root.resolve())):
+                return response
+        except OSError:
+            return response
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        response.headers['X-App-Static-Immutable'] = '1'
+        vary = [v.strip() for v in response.headers.get('Vary', '').split(',')
+                if v.strip() and v.strip().lower() != 'cookie']
+        if vary:
+            response.headers['Vary'] = ', '.join(vary)
+        else:
+            response.headers.pop('Vary', None)
+        return response
 
     app.extensions['static_asset_release'] = {'revision': manifest['revision'], 'digest': manifest['digest']}

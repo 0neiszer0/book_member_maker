@@ -8,6 +8,7 @@ a:hover { text-decoration: underline; }
 .mast, footer, .mast nav, footer nav, .actions, .brand { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
 .mast { padding: 1.2rem 0; border-bottom: 2px solid #282322; }
 .brand { gap: .55rem; font-weight: 750; font-size: 1.1rem; line-height: 1.4; }
+.brand svg { flex: none; }
 .brand small { display: block; font-size: .75rem; font-weight: 500; }
 .mast nav, footer nav, .landing-main section > header a { font-size: .9rem; }
 .mast nav { margin-left: auto; }

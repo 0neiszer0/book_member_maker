@@ -5,7 +5,6 @@
 {% block title %}과거 세미나 수동 추가 - 책 먹는 호반우{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='lms_groups.css') }}">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 {% endblock %}
 {% block content %}
 <div class="groups-page">
@@ -50,7 +49,7 @@
             </div>
 
             <div class="groups-pt-4 groups-grid groups-grid-cols-1 groups-md-grid-cols-3 groups-gap-4">
-                <button type="button" id="capture-btn" class="groups-w-full groups-text-lg groups-py-3 groups-rounded-md lms-button">화면 캡쳐</button>
+                <button type="button" id="capture-btn" data-html2canvas-src="{{ url_for('static', filename='html2canvas.js') }}" class="groups-w-full groups-text-lg groups-py-3 groups-rounded-md lms-button">화면 캡쳐</button>
                 <button type="button" id="preview-btn" class="groups-w-full groups-text-lg groups-py-3 groups-rounded-md lms-button lms-button-primary">미리보기</button>
                 <button type="submit" class="groups-w-full groups-text-lg groups-py-3 groups-rounded-md lms-button lms-button-primary">기록 저장하기</button>
             </div>
@@ -141,6 +140,17 @@
 
         // [수정] 화면 캡쳐 버튼 이벤트 로직 변경
         captureBtn.addEventListener('click', async () => {
+            if (typeof html2canvas === 'undefined') {
+                try {
+                    await new Promise((resolve, reject) => {
+                        const script = document.createElement('script');
+                        script.src = captureBtn.dataset.html2canvasSrc;
+                        script.onload = resolve;
+                        script.onerror = reject;
+                        document.head.appendChild(script);
+                    });
+                } catch (error) { /* reported below */ }
+            }
             if (typeof html2canvas === 'undefined') {
                 alert('오류: 캡쳐 라이브러리를 로드하지 못했습니다.'); return;
             }

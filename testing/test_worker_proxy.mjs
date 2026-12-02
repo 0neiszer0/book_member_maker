@@ -130,3 +130,67 @@ test('200 pages keep every Set-Cookie and are marked uncacheable for the CDN',as
     assert.equal(authed.headers.get('Cloudflare-CDN-Cache-Control'),'no-store');
   } finally {globalThis.fetch=original;}
 });
+
+const digest='a'.repeat(64);
+test('origin-verified immutable static files are credential-free and cacheable', async()=>{
+  const original=globalThis.fetch;
+  let seen;
+  globalThis.fetch=async(url,init)=>{
+    seen={url,init};
+    return new Response('body{}',{status:200,headers:{'Content-Type':'text/css','Vary':'Cookie, Accept-Encoding',
+      'X-App-Static-Immutable':'1','Cache-Control':'no-cache','CDN-Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store'}});
+  };
+  try {
+    for (const path of ['/static/_v/'+digest+'/lms.css','/static/_v/'+digest+'/fonts/NotoSansKR-kr-01.woff2','/static/_v/'+digest+'/fonts/NotoSansKR-latin.woff2','/static/_v/'+digest+'/chart.js']) {
+      const result=await proxy.fetch(new Request('https://knu-read.xyz'+path,{headers:{Cookie:'session=fake',Authorization:'Bearer x','X-App-CSRF':'t'}}),env);
+      assert.equal(seen.url.href,'https://origin.example.ts.net'+path);
+      assert.equal(seen.init.headers.get('Cookie'),null);
+      assert.equal(seen.init.headers.get('Authorization'),null);
+      assert.equal(seen.init.headers.get('X-App-CSRF'),null);
+      assert.equal(seen.init.headers.get('X-App-Origin-Auth'),env.ORIGIN_AUTH_SECRET);
+      assert.equal(result.headers.get('Cache-Control'),'public, max-age=31536000, immutable');
+      assert.equal(result.headers.get('X-App-Static-Immutable'),null);
+      assert.equal(result.headers.get('Vary'),'Accept-Encoding');
+      assert.equal(result.headers.get('CDN-Cache-Control'),null);
+      assert.equal(result.headers.get('Cloudflare-CDN-Cache-Control'),null);
+      assert.equal(result.headers.get('X-App-Origin-Auth'),null);
+    }
+    globalThis.fetch=async()=>new Response('x',{status:200,headers:{'Vary':'Cookie','X-App-Static-Immutable':'1'}});
+    const lone=await proxy.fetch(new Request('https://knu-read.xyz/static/_v/'+digest+'/lms.css'),env);
+    assert.equal(lone.headers.get('Vary'),null);
+    assert.equal(lone.headers.get('Cache-Control'),'public, max-age=31536000, immutable');
+  } finally {globalThis.fetch=original;}
+});
+
+test('static fallbacks without verified origin proof stay no-store', async()=>{
+  const original=globalThis.fetch;
+  const base='/static/_v/'+digest+'/lms.css';
+  const cases=[
+    ['missing marker',base,{},{status:200}],
+    ['404 with marker',base,{},{status:404,headers:{'X-App-Static-Immutable':'1'}}],
+    ['Set-Cookie with marker',base,{},{status:200,headers:{'X-App-Static-Immutable':'1','Set-Cookie':'s=1'}}],
+    ['redirect with marker',base,{},{status:302,headers:{'X-App-Static-Immutable':'1','Location':'/x'}}],
+    ['200 with Location',base,{},{status:200,headers:{'X-App-Static-Immutable':'1','Location':'/x'}}],
+    ['query string',base+'?v=1',{},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+    ['uploads','/uploads/photo.png',{},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+    ['non-allowlisted file','/static/_v/'+digest+'/secret.txt',{},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+    ['short digest','/static/_v/'+'a'.repeat(63)+'/lms.css',{},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+    ['uppercase digest','/static/_v/'+'A'.repeat(64)+'/lms.css',{},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+    ['post',base,{method:'POST'},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+    ['encoded dots','/static/_v/'+digest+'/%2e%2e/lms.css',{},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+    ['encoded slash','/static/_v/'+digest+'/fonts%2fNotoSansKR-latin.woff2',{},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+    ['double slash','/static/_v/'+digest+'//lms.css',{},{status:200,headers:{'X-App-Static-Immutable':'1'}}],
+  ];
+  try {
+    for (const [name,path,req,res] of cases) {
+      let seen;
+      globalThis.fetch=async(url,init)=>{seen={url,init};return new Response('x',{status:res.status,headers:res.headers});};
+      const result=await proxy.fetch(new Request('https://knu-read.xyz'+path,{headers:{Cookie:'session=fake'},...req}),env);
+      assert.equal(result.headers.get('Cache-Control'),'no-store',name);
+      assert.equal(result.headers.get('X-App-Static-Immutable'),null,name);
+      if (path.includes('?')||path.includes('uploads')||name==='post'||name.endsWith('digest')||name==='non-allowlisted file') {
+        assert.equal(seen.init.headers.get('Cookie'),'session=fake',name);
+      }
+    }
+  } finally {globalThis.fetch=original;}
+});

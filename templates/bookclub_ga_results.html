@@ -5,7 +5,6 @@
 {% block title %}조 편성 결과 - 책 먹는 호반우{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='lms_groups.css') }}">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="{{ url_for('static', filename='group_drag.js') }}"></script>
     <script src="{{ url_for('static', filename='group_editor.js') }}"></script>
 {% endblock %}
@@ -24,7 +23,7 @@
                     <div class="group-editor-mount" data-groups='{{ result.groups|tojson }}'></div>
                     <div class="group-editor-actions button-group-view">
                         <button type="button" class="groups-rounded-lg save-groups-btn lms-button lms-button-primary lms-button-cta" data-groups='{{ result.groups|tojson }}'>이 추천안으로 확정</button>
-                        <button type="button" class="groups-rounded-lg capture-groups-btn lms-button" data-groups='{{ result.groups|tojson }}'>공지 이미지 만들기</button>
+                        <button type="button" class="groups-rounded-lg capture-groups-btn lms-button" data-html2canvas-src="{{ url_for('static', filename='html2canvas.js') }}" data-groups='{{ result.groups|tojson }}'>공지 이미지 만들기</button>
                     </div>
                 </article>
                 {% endfor %}

@@ -1,3 +1,13 @@
+// Keep identical to `allowed` in prepare-assets.mjs. Only digest-versioned public files qualify.
+const IMMUTABLE_STATIC_PATH = /^\/static\/_v\/[0-9a-f]{64}\/(?:[\w-]+\.(?:css|js)|fonts\/[\w-]+\.woff2|fonts\/(?:Lato|NotoSansKR)-OFL\.txt|icons\/(?:favicon(?:\.svg|-32\.png)|icon-(?:192|512)\.png)|og\/club-preview(?:-v2)?\.png)$/;
+const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
+// Judge the raw request path too: new URL() silently resolves `..` and `%2e%2e`.
+function rawPathname(url) {
+  const match = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*([^?#]*)/i.exec(url);
+  return match ? match[1] : '';
+}
+
 export default {
   async fetch(request, env) {
     let upstream;
@@ -43,9 +53,18 @@ export default {
     const target = new URL(upstream);
     target.pathname = incoming.pathname;
     target.search = incoming.search;
+    const rawPath = rawPathname(request.url);
+    const isImmutableStaticCandidate = ['GET', 'HEAD'].includes(request.method) && !incoming.search &&
+      !incoming.hash && rawPath === incoming.pathname && !rawPath.includes('%') && !rawPath.includes('\\') &&
+      !incoming.pathname.includes('..') && !incoming.pathname.includes('//') &&
+      IMMUTABLE_STATIC_PATH.test(incoming.pathname);
     const headers = new Headers(request.headers);
     for (const name of [...headers.keys()]) {
       if (name.toLowerCase() !== 'x-app-csrf' && /^(x-app-|x-forwarded-|x-real-ip$|forwarded$|host$|cf-connecting-ip$|true-client-ip$)/i.test(name)) headers.delete(name);
+    }
+    if (isImmutableStaticCandidate) {
+      // Public bytes need no identity; keep credentials out of anything cacheable.
+      for (const name of ['Cookie', 'Authorization', 'X-App-CSRF']) headers.delete(name);
     }
     headers.set('X-App-Origin-Auth', env.ORIGIN_AUTH_SECRET);
     const clientIP = request.headers.get('CF-Connecting-IP');
@@ -74,13 +93,27 @@ export default {
           result.headers.set('Location', incoming.origin + destination.pathname + destination.search + destination.hash);
         }
       }
+      const verifiedImmutable = isImmutableStaticCandidate && result.status === 200 &&
+        result.headers.get('X-App-Static-Immutable') === '1' &&
+        !result.headers.has('Set-Cookie') && !result.headers.has('Location');
+      result.headers.delete('X-App-Static-Immutable');
+      result.headers.delete('X-App-Origin-Auth');
+      if (verifiedImmutable) {
+        // The origin proved this exact digest/file pair exists: cache it forever.
+        const vary = (result.headers.get('Vary') || '').split(',').map(v => v.trim())
+          .filter(v => v && v.toLowerCase() !== 'cookie');
+        if (vary.length) result.headers.set('Vary', vary.join(', ')); else result.headers.delete('Vary');
+        result.headers.delete('CDN-Cache-Control');
+        result.headers.delete('Cloudflare-CDN-Cache-Control');
+        result.headers.set('Cache-Control', IMMUTABLE_CACHE_CONTROL);
+        return result;
+      }
       // Never let a browser or shared cache keep app responses (sessions, CSRF).
       result.headers.set('Cache-Control', 'no-store');
       if (result.headers.has('Set-Cookie') || request.headers.has('Cookie')) {
         result.headers.set('CDN-Cache-Control', 'no-store');
         result.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
       }
-      result.headers.delete('X-App-Origin-Auth');
       return result;
     } catch {
       return new Response('Upstream unavailable', {status: 502, headers: {'Cache-Control': 'no-store'}});

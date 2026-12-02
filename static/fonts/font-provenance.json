@@ -3,8 +3,8 @@
   "fonts": [
     {
       "file": "Lato-Regular.woff2",
-      "bytes": 182708,
-      "sha256": "983b0caf336e8542214fc17019a4fc5e0360864b92806ca14d55c1fc1c2c5a0f",
+      "bytes": 30864,
+      "sha256": "58671f2b7fd7fe352329e90bff5a22c5cf9e7ee0912db29883feded9c1207648",
       "names": {
         "0": "Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic (http://www.typoland.com/) with Reserved Font Name \"Lato\". Licensed under the SIL Open Font License, Version 1.1 (http://scripts.sil.org/OFL). ",
         "1": "Lato",
@@ -19,14 +19,16 @@
       "source": "https://raw.githubusercontent.com/instructure/canvas-lms/master/public/fonts/lato/extended/Lato-Regular.woff2",
       "license": "SIL-OFL-1.1",
       "license_file": "Lato-OFL.txt",
-      "modifications": "None; official WOFF2 bytes retained.",
+      "modifications": "Glyph subset with fontTools (pyftsubset API) to U+0020-007E,U+00A0-00FF,U+2000-206F; layout features and name records kept; no renaming or outline changes. Original official bytes are identified by original_sha256.",
       "observed_public_url": "https://canvas.knu.ac.kr/dist/fonts/lato/extended/Lato-Regular-bd03a2cc27.woff2",
-      "observed_byte_identical": true
+      "observed_byte_identical": "original only",
+      "original_sha256": "983b0caf336e8542214fc17019a4fc5e0360864b92806ca14d55c1fc1c2c5a0f",
+      "original_bytes": 182708
     },
     {
       "file": "Lato-Bold.woff2",
-      "bytes": 184912,
-      "sha256": "ae88fc0d7a961832f809527d30bd3983a6866d42f66a56ade23f543681594db6",
+      "bytes": 30980,
+      "sha256": "0f2d2c05dd6ede3e403678f1831ea8352e90fdd69b979cf440531427cc3f7842",
       "names": {
         "0": "Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic (http://www.typoland.com/) with Reserved Font Name \"Lato\". Licensed under the SIL Open Font License, Version 1.1 (http://scripts.sil.org/OFL). ",
         "1": "Lato",
@@ -41,34 +43,16 @@
       "source": "https://raw.githubusercontent.com/instructure/canvas-lms/master/public/fonts/lato/extended/Lato-Bold.woff2",
       "license": "SIL-OFL-1.1",
       "license_file": "Lato-OFL.txt",
-      "modifications": "None; official WOFF2 bytes retained.",
+      "modifications": "Glyph subset with fontTools (pyftsubset API) to U+0020-007E,U+00A0-00FF,U+2000-206F; layout features and name records kept; no renaming or outline changes. Original official bytes are identified by original_sha256.",
       "observed_public_url": "https://canvas.knu.ac.kr/dist/fonts/lato/extended/Lato-Bold-cccb897485.woff2",
-      "observed_byte_identical": true
+      "observed_byte_identical": "original only",
+      "original_sha256": "ae88fc0d7a961832f809527d30bd3983a6866d42f66a56ade23f543681594db6",
+      "original_bytes": 184912
     },
     {
-      "file": "Lato-Light.woff2",
-      "bytes": 181500,
-      "sha256": "f308e8c0de302ee57cd35b5365a028466300cebdc805c3a0b80c92fff3adbf44",
-      "names": {
-        "0": "Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic (http://www.typoland.com/) with Reserved Font Name \"Lato\". Licensed under the SIL Open Font License, Version 1.1 (http://scripts.sil.org/OFL). ",
-        "1": "Lato Light",
-        "2": "Regular",
-        "5": "Version 2.015; 2015-08-06; http://www.latofonts.com/",
-        "13": "Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic (http://www.typoland.com/) with Reserved Font Name \"Lato\". Licensed under the SIL Open Font License, Version 1.1 (http://scripts.sil.org/OFL). ",
-        "14": "http://scripts.sil.org/OFL",
-        "16": "Lato",
-        "17": "Light"
-      },
-      "axes": [],
-      "source": "https://raw.githubusercontent.com/instructure/canvas-lms/master/public/fonts/lato/extended/Lato-Light.woff2",
-      "license": "SIL-OFL-1.1",
-      "license_file": "Lato-OFL.txt",
-      "modifications": "None; official WOFF2 bytes retained."
-    },
-    {
-      "file": "NotoSansKR.woff2",
-      "bytes": 3908564,
-      "sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "file": "NotoSansKR-latin.woff2",
+      "bytes": 85904,
+      "sha256": "58e5dd17e70e11a4a814f2eb6d279befdf196aba11a86b129f66f8c05b44a9a8",
       "names": {
         "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
         "1": "Noto Sans KR Thin",
@@ -82,17 +66,309 @@
       "axes": [
         {
           "tag": "wght",
-          "min": 100.0,
-          "default": 100.0,
-          "max": 900.0
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
         }
       ],
       "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
       "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
       "license": "SIL-OFL-1.1",
       "license_file": "NotoSansKR-OFL.txt",
-      "modifications": "TTF to WOFF2 container conversion with fontTools 4.67.0 and Brotli 1.2.1; no glyph subsetting or name changes; character map and glyph order verified.",
+      "glyph_count": 647,
+      "unicode_range": "U+0020-007E,U+00A0-00FF,U+2002-2003,U+2010-2016,U+2018-201A,U+201C-201E,U+2020-2022,U+2025-2027,U+2030,U+2032-2033,U+203...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-01.woff2",
+      "bytes": 30728,
+      "sha256": "0ea67a81260ef640825fa4a6552fd14759c4a05feea6414bb992dc0ad4341081",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 250,
+      "unicode_range": "U+AC00-AC01,U+AC04,U+AC10,U+AC15,U+AC19,U+AC1C,U+AC70,U+AC74,U+AC80,U+AC8C,U+ACB0,U+ACBD,U+ACC4,U+ACE0,U+ACF5,U+ACFC,U+A...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-02.woff2",
+      "bytes": 39836,
+      "sha256": "474b5fd6eb542507f47445e0142427eec3962890824bd1ef520aff9a555651a2",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 300,
+      "unicode_range": "U+AC08,U+AC12,U+AC14,U+AC31,U+AC83,U+ACA0,U+ACA8-ACA9,U+ACAC,U+ACB9,U+ACBC,U+ACE1,U+ACE7-ACE8,U+ACF3,U+AD04,U+AD6D,U+AD7...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-03.woff2",
+      "bytes": 44940,
+      "sha256": "d9f49f6c82cbba6518abdc18d667a78930cfbd1b9e4e11b761a3f9dcb8dad9c2",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 300,
+      "unicode_range": "U+AC07,U+AC09-AC0A,U+AC11,U+AC13,U+AC16-AC17,U+AC1A-AC1B,U+AC1D,U+AC20,U+AC24,U+AC2C-AC2D,U+AC2F-AC30,U+AC38-AC39,U+AC3C...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-04.woff2",
+      "bytes": 37920,
+      "sha256": "6ff6e76de2198ceb1313ced942f69ec16eba63af464b4450031ce8bf3e13c35a",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 300,
+      "unicode_range": "U+AFE9,U+AFF0-AFF1,U+AFF4,U+AFF8,U+B000-B001,U+B004,U+B01C-B01D,U+B028,U+B045,U+B048,U+B04E,U+B053,U+B055,U+B057,U+B059,...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-05.woff2",
+      "bytes": 32332,
+      "sha256": "125d975d823a3642016cd61769b9f65d05c2ca876cae92b1ba11e8ef89444dc8",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 300,
+      "unicode_range": "U+B7AB-B7AC,U+B7B4,U+B7B8,U+B7C7,U+B7ED,U+B7F4,U+B7FF,U+B801,U+B810,U+B818-B819,U+B81B,U+B81D,U+B834,U+B837,U+B844,U+B85...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-06.woff2",
+      "bytes": 47352,
+      "sha256": "0ba2dbc59658c30b25066190317af00e1122ca4e0030d7de908c4ad7d7232ca6",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 300,
+      "unicode_range": "U+C03C,U+C051,U+C05C,U+C060,U+C068-C069,U+C090-C091,U+C094,U+C098,U+C0A0-C0A1,U+C0A3,U+C0A5,U+C0AF,U+C0B3-C0B6,U+C0BF-C0...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-07.woff2",
+      "bytes": 48784,
+      "sha256": "97cbab58391658eaf954f56851a92d8d861515ef7b3be4f0e484a5098f794fba",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 300,
+      "unicode_range": "U+C705,U+C70C,U+C714-C715,U+C717,U+C719,U+C721,U+C724,U+C730-C731,U+C733,U+C735,U+C737,U+C73D,U+C74A,U+C74F,U+C752-C757,...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-08.woff2",
+      "bytes": 39252,
+      "sha256": "7c1ffbb53a40909ed6872d5cf4386bc14ccdbcb3090b9bd92df30c0877e0990a",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 300,
+      "unicode_range": "U+CF15,U+CF20,U+CF2C,U+CF2F-CF31,U+CF38,U+CF55,U+CF64-CF65,U+CF67,U+CF69,U+CF70-CF71,U+CF74,U+CF78,U+CF80,U+CF85,U+CF8C,...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
+      "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
+    },
+    {
+      "file": "NotoSansKR-kr-ext.woff2",
+      "bytes": 832208,
+      "sha256": "3a35dd7106e2e074c3b7f0d54fd20f198f6c1a3c2bef0c42dae48bbeb8f36acc",
+      "names": {
+        "0": "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+        "1": "Noto Sans KR Thin",
+        "2": "Regular",
+        "5": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+        "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
+        "14": "http://scripts.sil.org/OFL",
+        "16": "Noto Sans KR",
+        "17": "Thin"
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 800.0
+        }
+      ],
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
+      "source_sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+      "derived_from_sha256": "f236f8a20da1fc3c1fe5e99eb7cbb3a5e2e6f6004d805392bbbe28863b2d75e4",
+      "license": "SIL-OFL-1.1",
+      "license_file": "NotoSansKR-OFL.txt",
+      "glyph_count": 8822,
+      "unicode_range": "U+AC02-AC03,U+AC05-AC06,U+AC0B-AC0F,U+AC18,U+AC1E-AC1F,U+AC21-AC23,U+AC25-AC2B,U+AC2E,U+AC32-AC37,U+AC3A-AC3B,U+AC3D-AC3...(full range in static/lms.css @font-face)",
+      "modifications": "Derived from the official Noto Sans KR variable font (via the earlier lossless WOFF2 container conversion): wght axis limited to 400-800 with fontTools.varLib.instancer, then subset to a Unicode slice with fontTools.subset (layout features kept, no renaming). Unicode ranges are in static/lms.css.",
       "reference_glyph_parity": "Not established: live inventory observed Lato and icons, not Korean glyph source."
     }
-  ]
+  ],
+  "updated_on": "2026-12-02"
 }

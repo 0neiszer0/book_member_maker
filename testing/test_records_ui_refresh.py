@@ -54,7 +54,7 @@ class RecordsUIRefreshTest(unittest.TestCase):
             ('/records/seminars/h1', '세미나 기록 편집', '세미나',
              '#groupsContainer #save-groups #capture-groups #delete-history #record-image-modal '
              '#confirm-attendance #record-editor-data script[src*="group_editor.js"] '
-             'script[src*="group_drag.js"] script[src*="html2canvas"]'),
+             'script[src*="group_drag.js"] #capture-groups[data-html2canvas-src*="html2canvas.js"]'),
         ]
         for role in ('officer', 'admin'):
             self.login(role)
