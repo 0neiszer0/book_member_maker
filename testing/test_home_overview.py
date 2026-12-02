@@ -186,7 +186,7 @@ class OverviewRouteTests(unittest.TestCase):
         self.assertNotIn('제출한 발제문 수정', html)
 
     def test_member_home_partial_failure_is_not_zero_attendance(self):
-        with patch.object(self.module, '_term_attendance_report', side_effect=RuntimeError('private-database-detail')):
+        with patch.object(self.module, 'member_attendance_summary', side_effect=RuntimeError('private-database-detail')):
             html = self.client.get('/').get_data(as_text=True)
         self.assertIn('참석 기록을 불러오지 못했어요', html)
         self.assertIn('마음', html)

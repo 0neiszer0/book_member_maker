@@ -14,8 +14,9 @@ Supabase 클라이언트를 얻는다.
 import os
 import secrets
 import uuid
+from collections import defaultdict
 from io import BytesIO
-from datetime import timezone, timedelta, date, time
+from datetime import datetime, timezone, timedelta, date, time
 from types import SimpleNamespace
 
 from flask import (
@@ -24,6 +25,7 @@ from flask import (
 )
 from guest_email_verify import normalize_knu_email, is_valid_knu_email, request_guest_email_code, verify_guest_email_code, get_verified_guest_email
 from home_overview import decorate_topic_submission_states
+from runtime_cache import invalidate_cache
 from security_utils import forwarded_client_address
 from term_membership import scope_members
 from topic_credentials import (
@@ -40,6 +42,7 @@ from topic_lifecycle import (
     topic_event_close_at,
     topic_event_deadline,
     topic_event_is_expired,
+    topic_event_is_open,
     topic_event_late_open,
     topic_event_late_until,
     topic_event_original_expired,
@@ -56,6 +59,47 @@ SAFE_DOC_ERROR = '문서 생성 중 오류가 발생했습니다. 잠시 후 다
 TOPIC_LATE_MAX_DAYS = 30
 TOPIC_EDIT_FAILURE_LIMIT = 10
 TOPIC_EDIT_FAILURE_WINDOW_MINUTES = 15
+
+
+def _apply_session_dates(events, sessions):
+    by_week, by_session = defaultdict(set), defaultdict(set)
+    for item in sessions:
+        if item.get('meeting_date'):
+            day = str(item['meeting_date'])[:10]
+            by_week[item.get('seminar_week_id')].add(day)
+            by_session[item.get('id')].add(day)
+    for row in events:
+        week_id = row.get('seminar_week_id')
+        row['session_dates'] = sorted(by_week[week_id] if week_id else by_session[row.get('seminar_session_id')])
+
+
+def _annotate_topic_late_window(row, today_kst):
+    """화면용: 추가 제출 기간 정보(원래 마감은 submission_deadline 그대로)."""
+    late = topic_event_late_until(row)
+    row['late_until_date'] = late.astimezone(timezone(timedelta(hours=9))).date().isoformat() if late else None
+    row['late_open'] = topic_event_late_open(row, today=today_kst)
+    row['original_expired'] = topic_event_original_expired(row, today=today_kst)
+    close_at = topic_event_close_at(row)
+    row['close_at_iso'] = close_at.isoformat() if close_at else None
+
+def _annotate_topic_status(row, today):
+    deadline = topic_event_deadline(row)
+    row['submission_deadline'] = deadline.isoformat() if deadline else None
+    _annotate_topic_late_window(row, today)
+
+
+def apply_effective_topic_status(events, sessions=None, today=None):
+    """Describe the current submission window using data the caller has already read."""
+    today = today if today is not None else datetime.now(KST).date()
+    rows = [dict(event) for event in events or []]
+    if sessions is not None:
+        _apply_session_dates(rows, sessions)
+    for row in rows:
+        _annotate_topic_status(row, today)
+        if row.get('is_active') and not topic_event_is_open(row, today=today):
+            row['is_active'] = False
+            row['auto_closed'] = True
+    return rows
 
 
 def init_topic_routes(app, get_supabase, login_required, get_datetime, public_base_url):
@@ -75,17 +119,10 @@ def init_topic_routes(app, get_supabase, login_required, get_datetime, public_ba
         if session_ids:
             related_sessions.extend(db().table('seminar_sessions')
                 .select('id, seminar_week_id, meeting_date').in_('id', session_ids).execute().data or [])
+        _apply_session_dates(rows, related_sessions)
+        today_kst = get_datetime().now(KST).date()
         for row in rows:
-            row['session_dates'] = sorted({str(item['meeting_date'])[:10] for item in related_sessions
-                if item.get('meeting_date') and (
-                    (row.get('seminar_week_id') and item.get('seminar_week_id') == row['seminar_week_id'])
-                    or (not row.get('seminar_week_id') and item.get('id') == row.get('seminar_session_id'))
-                )})
-            deadline = topic_event_deadline(row)
-            row['submission_deadline'] = deadline.isoformat() if deadline else None
-        today_kst = get_datetime().now(timezone(timedelta(hours=9))).date()
-        for row in rows:
-            _annotate_topic_late_window(row, today_kst)
+            _annotate_topic_status(row, today_kst)
         expired = [row for row in rows if row.get('is_active') and topic_event_is_expired(row, today=today_kst)]
         expired_ids = [row.get('id') for row in expired if row.get('id')]
         if expired_ids:
@@ -97,15 +134,6 @@ def init_topic_routes(app, get_supabase, login_required, get_datetime, public_ba
                 row['is_active'] = False
                 row['auto_closed'] = True
         return rows
-
-    def _annotate_topic_late_window(row, today_kst):
-        """화면용: 추가 제출 기간 정보(원래 마감은 submission_deadline 그대로)."""
-        late = topic_event_late_until(row)
-        row['late_until_date'] = late.astimezone(timezone(timedelta(hours=9))).date().isoformat() if late else None
-        row['late_open'] = topic_event_late_open(row, today=today_kst)
-        row['original_expired'] = topic_event_original_expired(row, today=today_kst)
-        close_at = topic_event_close_at(row)
-        row['close_at_iso'] = close_at.isoformat() if close_at else None
 
     def _topic_event_for_submission(event_rows, session_id=None):
         """회차 링크의 마감은 공유 이벤트 전체를 닫지 않고 별도로 검사한다."""
@@ -175,6 +203,7 @@ def init_topic_routes(app, get_supabase, login_required, get_datetime, public_ba
         }
         try:
             created = db().table('topic_events').insert(payload).execute().data or []
+            invalidate_cache('seminar_ctx', ('pre_seminar', 'linked'))
             return created[0], True
         except Exception:
             # 동시에 두 번 눌린 경우 unique index가 중복을 막는다.
@@ -250,6 +279,7 @@ def init_topic_routes(app, get_supabase, login_required, get_datetime, public_ba
         try:
             db().table('topic_submissions').delete().eq('event_id', event_id).execute()
             db().table('topic_events').delete().eq('id', event_id).execute()
+            invalidate_cache('seminar_ctx', ('pre_seminar', 'linked'))
             return jsonify({"status": "success", "message": "발제문 이벤트가 영구 삭제되었습니다."})
         except Exception as e:
             app.logger.error("delete_topic_event error: %s", e, exc_info=True)

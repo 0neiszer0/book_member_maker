@@ -11,7 +11,11 @@ from flask import current_app, jsonify, request, session, url_for
 from boards import ROLE_LEVEL
 from db_read import all_rows
 from minipc_security import session_login_current
-from public_archive_routes import PUBLIC_ARCHIVE_PATH, PRE_SEMINAR_PATH, _book_matches_query, _load_json_snapshot
+from public_archive_routes import (
+    PUBLIC_ARCHIVE_PATH, PRE_SEMINAR_PATH, _book_matches_query,
+    _load_db_pre_seminar_metadata, _load_json_snapshot,
+)
+from runtime_cache import APP_CACHE, db_scope
 from wiki_access import can_read_title, is_officer_title, wiki_access
 
 log = logging.getLogger(__name__)
@@ -29,14 +33,19 @@ def _text_values(value):
                 yield from _text_values(item)
 
 
-def _books(q, member):
+def _books(db, q, member):
     for path, group, endpoint in [
         (PUBLIC_ARCHIVE_PATH, "아카이브", "public_archive_book"),
         (PRE_SEMINAR_PATH, "세미나 전 자료", "member_pre_seminar_book"),
     ]:
         if path == PRE_SEMINAR_PATH and not member:
             continue
-        for book in _load_json_snapshot(path).get("books", []):
+        books = _load_json_snapshot(path).get("books", [])
+        if path == PRE_SEMINAR_PATH:
+            db_books = _load_db_pre_seminar_metadata(lambda: db)
+            promoted = {book["slug"] for book in db_books}
+            books = db_books + [book for book in books if book["slug"] not in promoted]
+        for book in books:
             match = _book_matches_query(book, q) if path == PUBLIC_ARCHIVE_PATH else any(
                 q in value.lower() for value in _text_values(book)
             )
@@ -46,34 +55,40 @@ def _books(q, member):
                 )
 
 
-def _rows(query):
-    try:
+def _search_rows(db, source, columns, filter_query=None):
+    def load():
+        query = db.table(source).select(columns)
+        if filter_query is not None:
+            query = filter_query(query)
         return all_rows(query.order("id"))
+
+    try:
+        return APP_CACHE.get_or_load(("search", db_scope(db), source), load, db=db)
     except Exception:
-        log.warning("Search table unavailable", exc_info=True)
+        log.warning("Search table unavailable: %s", source, exc_info=True)
         return []
 
 
 def _boards(db, q, role):
     # All post detail routes currently require login. Unknown read roles fail closed.
-    boards = {row["id"]: row for row in _rows(db.table("boards").select(
-        "id,name,slug,read_role").eq("is_active", True))
-        if ROLE_LEVEL.get(role, -1) >= ROLE_LEVEL.get(row.get("read_role"), 99)}
-    if boards:
-        posts = db.table("posts").select("id,board_id,title").in_("board_id", list(boards)).is_("deleted_at", "null")
-        for post in _rows(posts):
-            title = post.get("title") or ""
-            if q in title.lower():
-                board = boards[post["board_id"]]
-                yield title, url_for("board_post_link", slug=board["slug"], post_id=post["id"]), "게시판", board["name"]
+    boards = {row["id"]: row for row in _search_rows(db, "boards", "id,name,slug,read_role",
+                                                    lambda query: query.eq("is_active", True))
+              if ROLE_LEVEL.get(role, -1) >= ROLE_LEVEL.get(row.get("read_role"), 99)}
+    if not boards:
+        return
+    for post in _search_rows(db, "posts", "id,board_id,title", lambda query: query.is_("deleted_at", "null")):
+        board = boards.get(post["board_id"])
+        title = post.get("title") or ""
+        if board and q in title.lower():
+            yield title, url_for("board_post_link", slug=board["slug"], post_id=post["id"]), "게시판", board["name"]
 
 
 def _seminars(db, q, staff):
-    weeks = _rows(db.table("seminar_weeks").select("id,term_id,book_title,week_start"))
+    weeks = _search_rows(db, "seminar_weeks", "id,term_id,book_title,week_start")
     week_titles = {row["id"]: row.get("book_title") for row in weeks}
-    sessions = _rows(db.table("seminar_sessions").select("id,term_id,seminar_week_id,book_title,meeting_date"))
+    sessions = _search_rows(db, "seminar_sessions", "id,term_id,seminar_week_id,book_title,meeting_date")
     terms = {row["id"]: row.get("term_id") for row in sessions}
-    history = _rows(db.table("history").select("id,seminar_session_id,book_title,date"))
+    history = _search_rows(db, "history", "id,seminar_session_id,book_title,date")
     for rows, date_field in [(history, "date"), (sessions, "meeting_date"), (weeks, "week_start")]:
         for row in rows:
             date = row.get(date_field) or ""
@@ -103,7 +118,7 @@ def _wiki(db, q, staff):
 
 
 def _members(db, q):
-    rows = _rows(db.table("members").select("id,name,department,student_id,member_status"))
+    rows = _search_rows(db, "members", "id,name,department,student_id,member_status")
     for row in rows:
         if any(q in str(row.get(key) or "").lower() for key in ("name", "department", "student_id")):
             yield row["name"], url_for("records_member_profile", member_id=row["id"]), "회원", " · ".join(
@@ -143,7 +158,7 @@ def init_universal_search(app, get_db):
             role = _role(db) if authenticated and request.args.get("scope") != "public" else None
             staff = role in ("officer", "admin")
             q = query.lower()
-            sources = [_books(q, role)]
+            sources = [_books(db, q, role)]
             if role in ROLE_LEVEL:
                 sources.extend([_boards(db, q, role), _seminars(db, q, staff), _wiki(db, q, staff)])
             if staff:

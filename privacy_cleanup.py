@@ -4,6 +4,8 @@ from uuid import UUID
 from flask import jsonify, make_response, render_template, request
 from postgrest.exceptions import APIError
 
+from runtime_cache import invalidate_cache
+
 
 CONFIRMATION = '파기 확인'
 
@@ -40,6 +42,7 @@ def init_privacy_cleanup_routes(app, get_db, login_required, primary_admin_check
             return error
         try:
             count = get_db().rpc('purge_inactive_member_privacy', {}).execute().data
+            invalidate_cache('members_dir', 'my_courses', 'search')
         except APIError:
             app.logger.error('Inactive member privacy purge failed')
             return jsonify(status='error', message='비활성 회원의 개인정보를 파기하지 못했습니다.'), 500

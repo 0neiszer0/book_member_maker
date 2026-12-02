@@ -37,7 +37,7 @@
     </div>
     <div class="ui-kpi-card">
       <span class="ui-kpi-label">전체 회원</span>
-      <strong class="ui-kpi-value">{{ all_members|length }}</strong>
+      <strong class="ui-kpi-value">{{ member_count if member_count is defined else all_members|length }}</strong>
       <span class="ui-kpi-meta"><a href="{{ url_for('records_members') }}">회원 관리 →</a></span>
     </div>
     <div class="ui-kpi-card">

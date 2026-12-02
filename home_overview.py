@@ -1,6 +1,9 @@
 """Read-only home summaries. Never turn a failed lookup into an empty count."""
+from collections import defaultdict
+from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from lms_learning import is_break_week
+from runtime_cache import db_scope, load_seminar_terms, load_term_weeks, request_cached
 from topic_lifecycle import DEADLINE_LABEL, topic_event_deadline, topic_event_is_open
 from attendance_workflow import attendance_is_confirmed, confirmed_history_session_ids
 
@@ -17,22 +20,35 @@ def date_label(value):
 
 def load_seminar_context(db, term_id=None, today=None):
     today = today or datetime.now(KST).date()
-    terms = db.table('seminar_terms').select('*').order('start_date', desc=True).execute().data or []
+    key = ('seminar_ctx', db_scope(db), str(term_id or ''), today.isoformat())
+    return deepcopy(request_cached(key, lambda: _load_seminar_context(db, term_id, today)))
+
+
+def _load_seminar_context(db, term_id, today):
+    terms = load_seminar_terms(db)
     term = (next((t for t in terms if str(t['id']) == str(term_id)), None)
             or next((t for t in terms if t['start_date'] <= today.isoformat() <= t['end_date']), None)
             or next((t for t in terms if t.get('is_active')), terms[0] if terms else None))
     result = {'today': today, 'terms': terms, 'term': term, 'sessions': [], 'weeks': {}, 'topics': {}}
     if not term:
         return result
-    sessions = db.table('seminar_sessions').select('*').eq('term_id', term['id']).order('meeting_date').execute().data or []
-    result['all_sessions'] = sessions
-    sessions = [s for s in sessions if s.get('is_active', True)]
-    weeks = db.table('seminar_weeks').select('*').eq('term_id', term['id']).order('week_start').execute().data or []
+    start, end = term['start_date'], term['end_date']
+    # Attendance has always included every session in the date range, even an
+    # adjacent term's session. The curriculum also needs its own sessions outside the range.
+    scoped = f"term_id.eq.{term['id']},and(meeting_date.gte.{start},meeting_date.lte.{end})"
+    rows = db.table('seminar_sessions').select('*').or_(scoped).order('meeting_date').execute().data or []
+    result['attendance_sessions'] = [row for row in rows if start <= row['meeting_date'] <= end]
+    result['all_sessions'] = [row for row in rows if str(row.get('term_id')) == str(term['id'])]
+    sessions = [row for row in result['all_sessions'] if row.get('is_active', True)]
+    weeks = load_term_weeks(db, term['id'])
     week_ids = [w['id'] for w in weeks]
     topics = db.table('topic_events').select('id,seminar_week_id,seminar_session_id,meeting_date,is_active,share_token,created_at,late_until').in_('seminar_week_id', week_ids).order('created_at', desc=True).execute().data or [] if week_ids else []
     topics_by_week = {}
+    dates_by_week = defaultdict(list)
+    for row in result['all_sessions']:
+        dates_by_week[row.get('seminar_week_id')].append(row['meeting_date'])
     for event in topics:
-        event['session_dates'] = [s['meeting_date'] for s in result['all_sessions'] if s.get('seminar_week_id') == event.get('seminar_week_id')]
+        event['session_dates'] = dates_by_week[event.get('seminar_week_id')]
         event['open'] = topic_event_is_open(event, today=today)
         deadline = topic_event_deadline(event)
         event['deadline_label'] = date_label(deadline) + ' ' + DEADLINE_LABEL if deadline else ''
@@ -94,7 +110,8 @@ def member_seminar_summary(db, member_id, today=None):
     tasks.sort(key=lambda event: (str(topic_event_deadline(event) or date.max), str(event['id'])))
     return {'term': context['term'], 'seminar': seminar,
             'submitted': bool(seminar and seminar['topic'] and seminar['topic']['submitted']),
-            'tasks': tasks, 'curriculum': [w for w in context['weeks'].values() if not is_break_week(w)]}
+            'tasks': tasks, 'curriculum': [w for w in context['weeks'].values() if not is_break_week(w)],
+            '_attendance_context': context}
 
 
 def operations_summary(db, term_id=None, session_id=None, today=None):

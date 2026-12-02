@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import unicodedata
 import uuid
+from collections import defaultdict
+from copy import deepcopy
 from datetime import date as _date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -13,6 +16,10 @@ from urllib.parse import quote, urlencode
 
 from flask import abort, jsonify, make_response, redirect, render_template, request, session, url_for
 from member_notifications import check_csrf
+from runtime_cache import (
+    APP_CACHE, BoundedContentCache, cache_enabled, db_scope, invalidate_cache,
+    load_seminar_terms, request_cached,
+)
 
 CONTENT_DIR = Path(__file__).resolve().parent / "content"
 PUBLIC_ARCHIVE_PATH = CONTENT_DIR / "public_archive.json"
@@ -495,30 +502,116 @@ def _slugify_material(title: str, custom_slug: str = "") -> str:
     return slug or uuid.uuid4().hex[:12]
 
 
-def _load_db_pre_seminar_materials(get_db, include_drafts=False):
+_METADATA_COLS = (
+    "id,slug,title,author,semester,semester_label,seminar_date,edition_note,"
+    "seminar_week_id,is_published,created_at,updated_at"
+)
+PARSER_VERSION = 1
+_PARSED_BODY_CACHE = BoundedContentCache(max_entries=128)
+_META_SUMMARY_CACHE = BoundedContentCache(max_entries=4096)
+_BODY_REVISION_CACHE = BoundedContentCache(max_entries=128)
+
+
+def _parse_material_body(row_id, body):
+    def parse():
+        parsed = parse_pre_seminar_markdown(body)
+        return (parsed, build_pre_seminar_outline(parsed["sections"]),
+                len(parsed["references"]), len(parsed["sections"]))
+
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    return _PARSED_BODY_CACHE.get_or_load((row_id, digest, PARSER_VERSION), parse)
+
+
+def _pre_seminar_query(db, columns, include_drafts):
+    query = db.table("pre_seminar_materials").select(columns)
+    return query if include_drafts else query.eq("is_published", True)
+
+
+def _material_metadata(row, counts):
+    sem_id, sem_label = canonicalize_semester(
+        row.get("semester") or "", row.get("semester_label") or "", row.get("seminar_date") or "",
+    )
+    return {
+        "id": row["id"], "slug": row["slug"], "title": row["title"],
+        "author": row.get("author") or "", "semester": sem_id, "semester_label": sem_label,
+        "date": row.get("seminar_date") or "", "edition_note": row.get("edition_note") or "",
+        "source": "db", "is_published": bool(row.get("is_published", True)),
+        "seminar_week_id": row.get("seminar_week_id") or "",
+        "reference_count": counts[0], "section_count": counts[1],
+        "created_at": row.get("created_at") or "", "updated_at": row.get("updated_at") or "",
+    }
+
+
+def _load_db_pre_seminar_metadata(get_db, include_drafts=False):
     if get_db is None:
         return []
     try:
-        query = get_db().table("pre_seminar_materials").select("*")
-        if not include_drafts:
-            query = query.eq("is_published", True)
-        rows = query.order("seminar_date", desc=True).order("created_at", desc=True).execute().data or []
-        books = []
-        for row in rows:
-            parsed = parse_pre_seminar_markdown(row.get("markdown_body") or "")
-            sem_id, sem_label = canonicalize_semester(row.get("semester") or "", row.get("semester_label") or "",
-                                                      row.get("seminar_date") or "")
-            books.append({"id": row["id"], "slug": row["slug"], "title": row["title"],
-                "author": row.get("author") or "", "semester": sem_id,
-                "semester_label": sem_label,
-                "date": row.get("seminar_date") or "", "edition_note": row.get("edition_note") or "",
-                **parsed, "source": "db", "is_published": bool(row.get("is_published", True)),
-                "markdown_body": row.get("markdown_body") or "",
-                "seminar_week_id": row.get("seminar_week_id") or "",
-                "reference_count": len(parsed.get("references") or []),
-                "section_count": len(parsed.get("sections") or []),
-                "created_at": row.get("created_at") or ""})
-        return books
+        db = get_db()
+        scope = db_scope(db)
+        drafts = bool(include_drafts)
+        key = ("pre_seminar", "meta", scope, drafts)
+
+        def load():
+            rows = (_pre_seminar_query(db, _METADATA_COLS, drafts)
+                    .order("seminar_date", desc=True).order("created_at", desc=True).execute().data or [])
+            revisions = {row["id"]: row.get("updated_at") or "" for row in rows}
+            use_cache = cache_enabled()
+            counts = {}
+            if use_cache:
+                for row_id, revision in revisions.items():
+                    if revision:
+                        summary = _META_SUMMARY_CACHE.get((scope, row_id, revision), db=db)
+                        if summary is not None:
+                            counts[row_id] = summary
+            missing_ids = [row_id for row_id in revisions if row_id not in counts]
+            if missing_ids:
+                bodies = (_pre_seminar_query(db, "id,updated_at,markdown_body", drafts)
+                          .in_("id", missing_ids).execute().data or [])
+                for row in bodies:
+                    row_id, revision = row["id"], row.get("updated_at") or ""
+                    if revision != revisions[row_id]:
+                        continue
+                    body = row.get("markdown_body") or ""
+                    _, _, refs, sections = _parse_material_body(row_id, body)
+                    counts[row_id] = (refs, sections)
+                    if use_cache and revision:
+                        _META_SUMMARY_CACHE.set((scope, row_id, revision), counts[row_id], db=db)
+                        _BODY_REVISION_CACHE.set((scope, row_id, revision, drafts), body, db=db)
+            return [_material_metadata(row, counts.get(row["id"], (0, 0))) for row in rows]
+
+        return [dict(row) for row in request_cached(key, lambda: APP_CACHE.get_or_load(key, load, db=db))]
+    except Exception:
+        return []
+
+
+def _load_db_pre_seminar_detail(get_db, meta_row, include_drafts=False):
+    db = get_db()
+    row_id, revision, drafts = meta_row["id"], meta_row.get("updated_at") or "", bool(include_drafts)
+    version = (db_scope(db), row_id, revision, drafts)
+    key = ("pre_seminar", "detail", *version)
+
+    def load():
+        body = _BODY_REVISION_CACHE.get(version, db=db) if revision and cache_enabled() else None
+        if body is None:
+            rows = (_pre_seminar_query(db, "id,updated_at,markdown_body", drafts)
+                    .eq("id", row_id).limit(1).execute().data or [])
+            if not rows:
+                return None
+            body = rows[0].get("markdown_body") or ""
+            if revision and revision == rows[0].get("updated_at") and cache_enabled():
+                _BODY_REVISION_CACHE.set(version, body, db=db)
+        parsed, outline, refs, sections = _parse_material_body(row_id, body)
+        return {**parsed, "outline": outline, "markdown_body": body,
+                "reference_count": refs, "section_count": sections}
+
+    detail = request_cached(key, lambda: APP_CACHE.get_or_load(key, load, ttl=60.0, db=db))
+    return {**meta_row, **deepcopy(detail)} if detail is not None else None
+
+
+def _load_db_pre_seminar_materials(get_db, include_drafts=False):
+    try:
+        return [detail for row in _load_db_pre_seminar_metadata(get_db, include_drafts)
+                if (detail := _load_db_pre_seminar_detail(get_db, row, include_drafts)) is not None]
     except Exception:
         return []
 
@@ -571,43 +664,53 @@ def _light_material(m: dict) -> dict:
 
 def attach_pre_seminar_materials_to_weeks(db, weeks, *, include_drafts=False):
     """Attach week["pre_seminar"] (lightweight dict or None). Fail-soft; never mutates cached JSON."""
+    db_materials = _load_db_pre_seminar_metadata((lambda: db) if db is not None else None, include_drafts)
     try:
-        db_materials = _load_db_pre_seminar_materials((lambda: db) if db is not None else None, include_drafts=include_drafts)
-    except Exception:
-        db_materials = []
-    try:
-        archive = [
-            {**b, "source": "archive", "is_published": True,
-             "reference_count": len(b.get("references") or []), "section_count": len(b.get("sections") or [])}
-            for b in (_load_json_snapshot(PRE_SEMINAR_PATH).get("books", []) or [])
-        ]
+        archive = [{**book, "source": "archive"}
+                   for book in _load_json_snapshot(PRE_SEMINAR_PATH).get("books", []) or []]
     except Exception:
         archive = []
-    unlinked_db = [m for m in db_materials if not m.get("seminar_week_id")]
+
+    by_week = defaultdict(list)
+    db_by_date, archive_by_date, by_title = defaultdict(list), defaultdict(list), defaultdict(list)
+    for pool, by_date in ((db_materials, db_by_date), (archive, archive_by_date)):
+        for position, material in enumerate(pool):
+            if material.get("seminar_week_id") and pool is db_materials:
+                by_week[str(material["seminar_week_id"])].append(material)
+                continue
+            title = _norm_book_title(material.get("title"))
+            by_title[title].append(material)
+            day = str(material.get("date") or "")[:10]
+            if day:
+                by_date[day].append((position, title, material))
+
     placeholder = _norm_book_title("도서 미정")
     for week in weeks:
         week["pre_seminar"] = None
-        wid = str(week.get("id") or "")
-        linked = [m for m in db_materials if wid and str(m.get("seminar_week_id") or "") == wid]
+        linked = by_week.get(str(week.get("id") or ""))
         if linked:
-            linked.sort(key=lambda m: (bool(m.get("is_published")), str(m.get("created_at") or "")), reverse=True)
-            week["pre_seminar"] = _light_material(linked[0])
+            best = max(linked, key=lambda m: (bool(m.get("is_published")), str(m.get("created_at") or "")))
+            week["pre_seminar"] = _light_material(best)
             continue
-        days, start = _week_dates(week)
         title = _norm_book_title(week.get("book_title"))
         if not title or title == placeholder:
             continue
+        days, start = _week_dates(week)
+        if start:
+            first = max(_date.min.toordinal(), start.toordinal() - 6)
+            last = min(_date.max.toordinal(), start.toordinal() + 6)
+            days.update(_date.fromordinal(day).isoformat() for day in range(first, last + 1))
         found = None
-        for pool in (unlinked_db, archive):
-            found = next((m for m in pool if _date_matches(m.get("date"), days, start)
-                          and _titles_match(_norm_book_title(m.get("title")), title)), None)
-            if found:
+        for by_date in (db_by_date, archive_by_date):
+            candidates = (hit for day in days for hit in by_date.get(day, ()) if _titles_match(hit[1], title))
+            first = min(candidates, key=lambda hit: hit[0], default=None)
+            if first:
+                found = first[2]
                 break
-        if not found:
-            exact = [m for m in unlinked_db + archive if _norm_book_title(m.get("title")) == title]
-            if len(exact) == 1:
-                found = exact[0]
-        if found:
+        exact = by_title.get(title, ())
+        if found is None and len(exact) == 1:
+            found = exact[0]
+        if found is not None:
             week["pre_seminar"] = _light_material(found)
     return weeks
 
@@ -632,8 +735,11 @@ def find_linked_week_for_material(db, book, week_id=None):
         if week is None and not wanted:
             weeks = db.table("seminar_weeks").select(cols).execute().data or []
             sessions = db.table("seminar_sessions").select("seminar_week_id,meeting_date").execute().data or []
+            sessions_by_week = defaultdict(list)
+            for item in sessions:
+                sessions_by_week[item.get("seminar_week_id")].append(item)
             for w in weeks:
-                w = {**w, "sessions": [s for s in sessions if s.get("seminar_week_id") == w.get("id")]}
+                w = {**w, "sessions": sessions_by_week[w["id"]]}
                 days, start = _week_dates(w)
                 title = _norm_book_title(w.get("book_title"))
                 if title and _date_matches(book.get("date"), days, start) and _titles_match(_norm_book_title(book.get("title")), title):
@@ -652,7 +758,7 @@ def find_linked_week_for_material(db, book, week_id=None):
 def build_week_options(db):
     """Seminar weeks for the admin linker: newest term first, week_start ascending. Fail-soft."""
     try:
-        terms = db.table("seminar_terms").select("*").execute().data or []
+        terms = load_seminar_terms(db)
         weeks = db.table("seminar_weeks").select("*").execute().data or []
         sessions = db.table("seminar_sessions").select("seminar_week_id,meeting_date").execute().data or []
     except Exception:
@@ -688,7 +794,7 @@ def build_term_options(db, archive_payload=None):
     """
     options: dict[str, dict[str, Any]] = {}
     try:
-        terms = db.table("seminar_terms").select("*").execute().data or [] if db is not None else []
+        terms = load_seminar_terms(db) if db is not None else []
     except Exception:
         terms = []
     for term in terms:
@@ -806,7 +912,7 @@ def init_public_archive_routes(app, login_required, get_db=None):
 
     def _render_pre_seminar(selected_slug: str | None = None):
         payload = _load_json_snapshot(PRE_SEMINAR_PATH)
-        db_books = _load_db_pre_seminar_materials(get_db)
+        db_books = _load_db_pre_seminar_metadata(get_db)
         db_slugs = {b["slug"] for b in db_books}
         archive_books = [b for b in payload.get("books", []) if b.get("slug") not in db_slugs]
         semesters_by_id: dict[str, dict[str, Any]] = {sem["id"]: dict(sem) for sem in payload.get("semesters", [])}
@@ -839,12 +945,12 @@ def init_public_archive_routes(app, login_required, get_db=None):
             grouped.append({**sem, "books": books_by_sem[sid]})
         ordered = [b for grp in grouped for b in grp["books"]]
 
+        req_slug = (request.args.get("book") or "").strip()
         if selected_slug is not None:
             active_book = next((b for b in all_books if b.get("slug") == selected_slug), None)
             if active_book is None:
                 abort(404)
         else:
-            req_slug = (request.args.get("book") or "").strip()
             if req_slug:
                 active_book = next((b for b in all_books if b.get("slug") == req_slug), None)
                 if active_book is None:
@@ -852,20 +958,45 @@ def init_public_archive_routes(app, login_required, get_db=None):
             else:
                 active_book = ((ordered if selected_semester else all_books) or all_books or [None])[0]
 
+        detail = None
+        if active_book and active_book.get("source") == "db":
+            try:
+                detail = _load_db_pre_seminar_detail(get_db, active_book)
+            except Exception:
+                pass  # Keep archived material available if the DB detail lookup fails.
+            slug = active_book["slug"]
+            active_book = detail or next((book for book in payload.get("books", [])
+                                         if book.get("slug") == slug), None)
+            if active_book is None:
+                if selected_slug is not None or req_slug:
+                    abort(404)
+                active_book = next((book for book in ordered if book.get("source") != "db"),
+                                   archive_books[0] if archive_books else None)
+        outline = detail["outline"] if detail else build_pre_seminar_outline((active_book or {}).get("sections") or [])
+
         prev_book = next_book = None
         if active_book is not None:
             idx = next((i for i, b in enumerate(ordered) if b.get("slug") == active_book.get("slug")), None)
             if idx is not None:
                 prev_book = ordered[idx - 1] if idx > 0 else None
                 next_book = ordered[idx + 1] if idx + 1 < len(ordered) else None
-        outline = build_pre_seminar_outline(active_book.get("sections") or []) if active_book else []
 
         is_logged_in = bool(session.get("user_role"))
         is_staff = session.get("user_role") in ("admin", "officer")
         linked_week = None
         if is_logged_in and selected_slug is not None and active_book is not None and get_db is not None:
             try:
-                linked_week = find_linked_week_for_material(get_db(), active_book, (request.args.get("week_id") or "").strip() or None)
+                db = get_db()
+                week_id = (request.args.get("week_id") or "").strip() or None
+                # Arbitrary query parameters cannot grow the shared cache.
+                key = ("pre_seminar", "linked", db_scope(db), active_book["slug"],
+                       active_book.get("updated_at"), active_book.get("date"), active_book.get("title"))
+                if week_id:
+                    linked_week = find_linked_week_for_material(db, active_book, week_id)
+                else:
+                    linked_week = APP_CACHE.get_or_load(
+                        key, lambda: find_linked_week_for_material(db, active_book), db=db,
+                    )
             except Exception:
                 linked_week = None
 
@@ -959,7 +1090,7 @@ def init_public_archive_routes(app, login_required, get_db=None):
     @app.get("/admin/pre-seminar")
     @login_required(role="admin")
     def admin_pre_seminar():
-        books = _load_db_pre_seminar_materials(get_db, include_drafts=True)
+        books = _load_db_pre_seminar_metadata(get_db, include_drafts=True)
         week_options = build_week_options(get_db()) if get_db is not None else []
         week_options_by_id = {o["id"]: o for o in week_options}
         edit_arg = (request.args.get("edit") or "").strip()
@@ -986,6 +1117,10 @@ def init_public_archive_routes(app, login_required, get_db=None):
                 opt = week_options_by_id[week_id]
                 prefill = {"seminar_week_id": week_id, "title": opt["book_title"], "author": opt["book_author"],
                            "semester_label": opt["term_name"], "semester": opt["semester_code"], "date": opt["meeting_date"]}
+        if edit is not None:
+            edit = _load_db_pre_seminar_detail(get_db, edit, include_drafts=True)
+            if edit is None:
+                abort(404)
         return_term = (request.args.get("return_term") or "").strip()
         back_week = week_id or (str(edit.get("seminar_week_id") or "") if edit else "")
         db_slugs = {b.get("slug") for b in books}
@@ -1056,8 +1191,9 @@ def init_public_archive_routes(app, login_required, get_db=None):
             saved_slug = slug
             row.update(id=saved_id, slug=slug, created_by=session.get("user_id"))
             db.table(table).insert(row).execute()
+        invalidate_cache("pre_seminar", "search")
         if request.is_json:
-            parsed = parse_pre_seminar_markdown(body)
+            parsed, outline, _, _ = _parse_material_body(saved_id, body)
             if material_id:
                 kept = db.table(table).select("seminar_week_id").eq("id", saved_id).limit(1).execute().data or [{}]
                 final_week_id = str(kept[0].get("seminar_week_id") or "")
@@ -1072,7 +1208,7 @@ def init_public_archive_routes(app, login_required, get_db=None):
                            is_published=row["is_published"], title=row["title"], author=row["author"],
                            semester=row["semester"], semester_label=row["semester_label"],
                            seminar_date=row["seminar_date"], edition_note=row["edition_note"],
-                           outline=build_pre_seminar_outline(parsed["sections"]), references=parsed["references"])
+                           outline=outline, references=parsed["references"])
         extra = {}
         return_term = str(data.get("return_term") or "").strip()
         if return_term:
@@ -1096,11 +1232,12 @@ def init_public_archive_routes(app, login_required, get_db=None):
     def admin_pre_seminar_toggle(material_id):
         check_csrf()
         db = require_db()
-        rows = db.table("pre_seminar_materials").select("*").eq("id", material_id).limit(1).execute().data or []
+        rows = db.table("pre_seminar_materials").select("is_published").eq("id", material_id).limit(1).execute().data or []
         if not rows:
             abort(404)
         published = not rows[0].get("is_published", True)
         db.table("pre_seminar_materials").update({"is_published": published, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", material_id).execute()
+        invalidate_cache("pre_seminar", "search")
         return jsonify(ok=True, is_published=published)
 
     @app.post("/api/admin/pre-seminar/<material_id>/delete")
@@ -1112,4 +1249,5 @@ def init_public_archive_routes(app, login_required, get_db=None):
         if not rows:
             abort(404)
         db.table("pre_seminar_materials").delete().eq("id", material_id).execute()
+        invalidate_cache("pre_seminar", "search")
         return jsonify(ok=True)

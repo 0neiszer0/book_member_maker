@@ -70,7 +70,8 @@ class PreSeminarPerWeekTests(unittest.TestCase):
             {"id": "w3", "week_start": "2026-02-02", "book_title": "도서 미정", "sessions": []},
             {"id": "w4", "week_start": "2026-02-09", "book_title": "없는 책", "sessions": []},
         ]
-        attach_pre_seminar_materials_to_weeks(self.fake, weeks)
+        with self.module.app.app_context():
+            attach_pre_seminar_materials_to_weeks(self.fake, weeks)
         self.assertEqual(weeks[0]["pre_seminar"]["slug"], "2026-summer-rashomon")
         self.assertEqual(weeks[0]["pre_seminar"]["source"], "archive")
         self.assertEqual(weeks[1]["pre_seminar"]["slug"], "2026-2-klara-and-the-sun")  # unique title fallback
@@ -83,7 +84,8 @@ class PreSeminarPerWeekTests(unittest.TestCase):
         from public_archive_routes import attach_pre_seminar_materials_to_weeks
         self.add(title="전혀 다른 제목", slug="explicit")
         weeks = [{"id": "week", "week_start": "2026-11-30", "book_title": "새 도서", "sessions": []}]
-        attach_pre_seminar_materials_to_weeks(self.fake, weeks)
+        with self.module.app.app_context():
+            attach_pre_seminar_materials_to_weeks(self.fake, weeks)
         self.assertEqual(weeks[0]["pre_seminar"]["slug"], "explicit")
         self.assertEqual(weeks[0]["pre_seminar"]["reference_count"], 1)
         broken = [{"id": "x", "book_title": "라쇼몽", "week_start": "2026-07-13", "sessions": []}]

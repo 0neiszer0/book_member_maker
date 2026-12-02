@@ -8,7 +8,10 @@ from attendance_workflow import (build_term_attendance, expected_member_ids,
                                  match_roster_rows, parse_roster_text, build_attendance_group_cards,
                                  attendance_is_confirmed, confirmed_history_session_ids,
                                  grouped_member_ids, normalize_member_name)
-from term_membership import scope_members
+from home_overview import load_seminar_context
+from lms_learning import is_break_week, link_legacy_histories
+from runtime_cache import invalidate_cache, load_cached_members_dir, load_seminar_terms, load_term_weeks
+from term_membership import choose_term, scope_members
 
 KST = timezone(timedelta(hours=9))
 
@@ -44,6 +47,7 @@ def init_attendance_routes(app, get_supabase, login_required, rebuild_matrix=Non
             return jsonify(status='error', message='확정 결과를 확인하지 못했습니다. 새로고침해 출석 상태를 확인해주세요.'), 503
         if not result.get('accepted'):
             return jsonify(status='error', message='명단이나 출석이 변경되었습니다. 새로고침 후 다시 확인해주세요.'), 409
+        invalidate_cache('seminar_ctx', 'my_courses', 'search')
         if rebuild_matrix:
             for entry in entries:
                 try:
@@ -219,6 +223,7 @@ def init_attendance_routes(app, get_supabase, login_required, rebuild_matrix=Non
             return jsonify(status='error', message='명단 반영 결과를 확인하지 못했습니다. 새로고침하여 반영 내역을 먼저 확인해주세요.'), 503
         if not result.get('accepted'):
             return jsonify(status='error', message='다른 변경이 반영되었습니다. 새로고침 후 명단을 다시 확인해주세요.'), 409
+        invalidate_cache('seminar_ctx')
         return jsonify(status='success')
 
     @app.post('/api/admin/seminar_sessions/<session_id>/roster/apply')
@@ -351,43 +356,67 @@ def init_attendance_routes(app, get_supabase, login_required, rebuild_matrix=Non
             return jsonify(message='미리보기가 만료됐습니다. 다시 확인해주세요.'), 409
         return confirm_batch(data['entries'])
 
+    def attendance_inputs(term, sessions, member_id=None):
+        database = db()
+        start, end = term['start_date'], term['end_date']
+        members = scope_members(database, load_cached_members_dir(database), term=term)
+        histories = database.table('history').select(
+            'id,date,present,groups,book_title,seminar_session_id,attendance_confirmed_at,actual_member_ids'
+        ).gte('date', start).lte('date', end).execute().data or []
+        histories = link_legacy_histories(histories, sessions)
+        session_ids = [row['id'] for row in sessions]
+
+        def scoped_rows(query, foreign_key, ids):
+            if not ids:
+                return []
+            query = query.in_(foreign_key, ids)
+            if member_id is not None:
+                query = query.eq('member_id', member_id)
+            return query.execute().data or []
+
+        no_shows = scoped_rows(
+            database.table('seminar_no_shows').select('session_id,member_id,cancelled_at').is_('cancelled_at', 'null'),
+            'session_id', session_ids,
+        )
+        events = database.table('special_events').select('*').gte('event_date', start).lte('event_date', end).execute().data or []
+        attendees = scoped_rows(database.table('special_event_attendees').select('event_id,member_id'),
+                                'event_id', [row['id'] for row in events])
+        bricks = database.table('brick_book_sessions').select('id,meeting_date,brick_books(title)').gte('meeting_date', start).lte('meeting_date', end).execute().data or []
+        brick_members = scoped_rows(database.table('brick_session_members').select('session_id,member_id'),
+                                    'session_id', [row['id'] for row in bricks])
+        report = build_term_attendance(members, histories, sessions, events, attendees, bricks, brick_members,
+                                       start, end, term.get('attendance_minimum', 3), datetime.now(KST).date(), no_shows)
+        report.update(events=events, sessions=sessions, _members=members, _histories=histories, _no_shows=no_shows)
+        return report
+
+    def member_attendance_summary(term_id, member_id, *, preloaded_context=None):
+        context = preloaded_context
+        if context is None or (term_id is not None and str((context.get('term') or {}).get('id')) != str(term_id)):
+            context = load_seminar_context(db(), term_id, datetime.now(KST).date())
+        term = context['term']
+        if not term:
+            return {'term': None, 'mine': None, 'minimum': 3}
+        sessions = context.get('attendance_sessions', context.get('all_sessions', context['sessions']))
+        report = attendance_inputs(term, sessions, member_id)
+        mine = next((row for row in report['members'] if str(row['id']) == str(member_id)), None)
+        return {'term': term, 'mine': mine, 'minimum': report['minimum']}
+
     def term_report(term_id=None):
-        terms = db().table('seminar_terms').select('*').order('start_date', desc=True).execute().data or []
-        term = next((t for t in terms if str(t['id']) == str(term_id)), None)
-        if not term:
-            today = datetime.now(KST).date().isoformat()
-            term = next((t for t in terms if t['start_date'] <= today <= t['end_date']), None)
-        if not term:
-            term = next((t for t in terms if t.get('is_active')), terms[0] if terms else None)
+        database = db()
+        terms = load_seminar_terms(database)
+        today = datetime.now(KST).date()
+        term = choose_term(terms, term_id, today) or choose_term(terms, today=today)
         if not term:
             return terms, None, None
         start, end = term['start_date'], term['end_date']
-        members = db().table('members').select('id,name,student_id,department,is_active').order('name').execute().data or []
-        members = scope_members(db(), members, term=term)
-        histories = db().table('history').select('id,date,present,groups,book_title,seminar_session_id,attendance_confirmed_at,actual_member_ids').gte('date', start).lte('date', end).execute().data or []
-        sessions = db().table('seminar_sessions').select('*').gte('meeting_date', start).lte('meeting_date', end).execute().data or []
-        from lms_learning import link_legacy_histories
-        histories = link_legacy_histories(histories, sessions)
-        session_ids = [s['id'] for s in sessions]
-        no_shows = db().table('seminar_no_shows').select('session_id,member_id,cancelled_at').in_('session_id', session_ids).is_('cancelled_at', 'null').execute().data or [] if session_ids else []
-        absences = db().table('seminar_absences').select('session_id,member_id').in_('session_id', session_ids).is_('cancelled_at', 'null').execute().data or [] if session_ids else []
-        events = db().table('special_events').select('*').gte('event_date', start).lte('event_date', end).execute().data or []
-        event_ids = [e['id'] for e in events]
-        attendees = db().table('special_event_attendees').select('event_id,member_id').in_('event_id', event_ids).execute().data or [] if event_ids else []
-        bricks = db().table('brick_book_sessions').select('id,meeting_date,brick_books(title)').gte('meeting_date', start).lte('meeting_date', end).execute().data or []
-        brick_ids = [b['id'] for b in bricks]
-        brick_members = db().table('brick_session_members').select('session_id,member_id').in_('session_id', brick_ids).execute().data or [] if brick_ids else []
-        report = build_term_attendance(members, histories, sessions, events, attendees, bricks, brick_members,
-                                       start, end, term.get('attendance_minimum', 3), datetime.now(KST).date(), no_shows)
-        report['events'] = events
-        report['sessions'] = sessions
-        report['_members'], report['_histories'], report['_no_shows'] = members, histories, no_shows
-        report['_absences'] = absences
+        sessions = database.table('seminar_sessions').select('*').gte('meeting_date', start).lte('meeting_date', end).execute().data or []
+        report = attendance_inputs(term, sessions)
+        session_ids = [row['id'] for row in sessions]
+        report['_absences'] = database.table('seminar_absences').select('session_id,member_id').in_('session_id', session_ids).is_('cancelled_at', 'null').execute().data or [] if session_ids else []
         report['roster_initialized'] = bool(term.get('roster_initialized_at'))
-        confirmed_ids = confirmed_history_session_ids(histories)
-        from lms_learning import is_break_week
-        weeks = {str(w['id']): w for w in db().table('seminar_weeks').select('id,note,book_title').eq('term_id', term['id']).execute().data or []}
-        report['pending_sessions'] = [s for s in sessions if s['meeting_date'] <= datetime.now(KST).date().isoformat()
+        confirmed_ids = confirmed_history_session_ids(report['_histories'])
+        weeks = {str(row['id']): row for row in load_term_weeks(database, term['id'])}
+        report['pending_sessions'] = [s for s in sessions if s['meeting_date'] <= today.isoformat()
                                       and s.get('is_active', True) and not is_break_week(weeks.get(str(s.get('seminar_week_id')), {}))
                                       and not attendance_is_confirmed(s, confirmed_ids)]
         return terms, term, report
@@ -411,6 +440,7 @@ def init_attendance_routes(app, get_supabase, login_required, rebuild_matrix=Non
         except (ValueError, TypeError):
             return jsonify(status='error', message='최소 참석 기준은 1~50회로 입력해주세요.'), 400
         db().table('seminar_terms').update({'attendance_minimum': value}).eq('id', term_id).execute()
+        invalidate_cache('terms', 'seminar_ctx')
         return jsonify(status='success')
 
     @app.post('/api/admin/term_attendance/events/<event_id>/confirm')
@@ -468,4 +498,4 @@ def init_attendance_routes(app, get_supabase, login_required, rebuild_matrix=Non
                                minimum=(report or {}).get('minimum', 3))
 
     # Shared server-side aggregation; the home only renders the signed-in member.
-    return term_report
+    return term_report, member_attendance_summary

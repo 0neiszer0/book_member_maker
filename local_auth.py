@@ -19,6 +19,7 @@ from member_identity import normalize_member_student_id
 from minipc_security import SENSITIVE_AUTH_PAGES, active_member
 from privacy_cleanup import init_privacy_cleanup_routes
 from recruitment_dues_routes import init_recruitment_dues_routes
+from runtime_cache import invalidate_cache
 from security_utils import forwarded_client_address, safe_internal_next_url, trusted_client_address
 import email_auth_mailer
 import signup_notify
@@ -533,6 +534,8 @@ def install_local_auth(app, get_db, login_required, primary_admin_check):
         except Exception:
             app.logger.warning('School email enrollment could not be completed')
             return show('가입을 처리하지 못했습니다. 잠시 뒤 다시 시도해주세요.', 503)
+        if result in ('active', 'pending'):
+            invalidate_cache('members_dir', 'my_courses', 'search')
         if result == 'active':
             member = email_auth_member('knu_email', grant['email'])
             if verified_email_account(member):
@@ -739,6 +742,7 @@ def install_local_auth(app, get_db, login_required, primary_admin_check):
                     'role': 'member', 'account_status': 'pending', 'member_status': 'inactive', 'is_active': False,
                     'auth_provider': 'local',
                 }).execute().data or []
+                invalidate_cache('members_dir', 'my_courses', 'search')
             except Exception as exc:
                 if getattr(exc, 'code', None) != '23505':
                     raise
@@ -757,6 +761,7 @@ def install_local_auth(app, get_db, login_required, primary_admin_check):
             app.logger.warning('Signup credential insert failed')
             if created_member:
                 db().table('members').delete().eq('id', created_member['id']).eq('account_status', 'pending').execute()
+                invalidate_cache('members_dir', 'my_courses', 'search')
             return signup_form('이미 사용 중인 아이디이거나 로그인 계정이 연결된 회원입니다.', 409, **values)
         signup_creates.add(ip_key)
         signup_notify.notify_signup(values['login_id'], values['name'], app.logger)
@@ -956,6 +961,7 @@ def install_local_auth(app, get_db, login_required, primary_admin_check):
             return jsonify(status='error', message='승인 대기 중인 가입 신청이 아닙니다.'), 404
         if result == 'inactive':
             return jsonify(status='error', message='비활성화되거나 차단된 회원은 승인할 수 없습니다.'), 409
+        invalidate_cache('members_dir', 'my_courses', 'search')
         return jsonify(status='success')
 
     @app.post('/api/admin/members/<int:member_id>/approve-login')

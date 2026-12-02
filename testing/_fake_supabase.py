@@ -88,6 +88,8 @@ class FakeQuery:
             actual = row.get(column)
             if op == 'is' and value == 'null': return actual is None
             if op == 'eq': return str(actual) == value
+            if op == 'gte': return actual is not None and str(actual) >= value
+            if op == 'lte': return actual is not None and str(actual) <= value
             if op == 'ilike':
                 pattern = re.escape(value).replace('%', '.*').replace('_', '.')
                 return bool(re.fullmatch(pattern, str(actual or ''), re.I))

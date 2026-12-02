@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, g, abort
 from werkzeug.utils import secure_filename
 
+from runtime_cache import APP_CACHE, db_scope, invalidate_cache
+
 
 ROLE_LEVEL = {'member': 0, 'officer': 1, 'admin': 2}
 IMAGE_TYPES = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif'}
@@ -25,7 +27,7 @@ def post_author_label(post):
     return cohort_name(name, author.get('recruiting_class'))
 
 
-def init_board_routes(app, supabase, login_required):
+def init_board_routes(app, supabase, login_required, *, get_navigation_db=None):
     bp = Blueprint('boards', __name__)
     app.jinja_env.filters['board_content'] = render_content
     app.jinja_env.globals['post_author_label'] = post_author_label
@@ -185,9 +187,12 @@ def init_board_routes(app, supabase, login_required):
         if not session.get('user_role'):
             return {'nav_boards': [], 'notice_board': None}
         try:
-            rows = supabase.table('boards').select('name, slug, read_role, board_type').eq('is_active', True) \
+            db = get_navigation_db() if get_navigation_db is not None else supabase
+            rows = APP_CACHE.get_or_load(('boards', db_scope(db)), lambda: (
+                db.table('boards').select('name, slug, read_role, board_type').eq('is_active', True)
                 .order('display_order').order('name').execute().data or []
-            visible = [row for row in rows if allowed(row['read_role'])]
+            ), db=db)
+            visible = [dict(row) for row in rows if allowed(row['read_role'])]
             notice = next((row for row in visible if row['slug'] == 'notices'), None)
             notice = notice or next((row for row in visible if row['name'] == '공지사항'), None)
             return {'nav_boards': visible, 'notice_board': notice}
@@ -288,6 +293,7 @@ def init_board_routes(app, supabase, login_required):
                 images = prepare_uploads(request.files.getlist('images'))
                 payload.update({'board_id': board['id'], 'author_id': session['user_id']})
                 created = supabase.table('posts').insert(payload).execute().data[0]
+                invalidate_cache('search')
                 upload_images(created['id'], images)
                 flash('글을 등록했습니다.', 'success')
                 values = {'term_id': payload.get('term_id')} if is_notice(board) else {}
@@ -296,6 +302,7 @@ def init_board_routes(app, supabase, login_required):
                 if created:
                     supabase.table('posts').update({'deleted_at': datetime.now(timezone.utc).isoformat()}) \
                         .eq('id', created['id']).execute()
+                    invalidate_cache('search')
                 flash(str(exc), 'danger')
         return render_template('board_form.html', board=board, post=None, targets=target_rows, **notice_context(board))
 
@@ -365,6 +372,7 @@ def init_board_routes(app, supabase, login_required):
                 images = prepare_uploads(new_files)
                 upload_images(post_id, images, len(existing))
                 supabase.table('posts').update(payload).eq('id', post_id).execute()
+                invalidate_cache('search')
                 flash('글을 수정했습니다.', 'success')
                 values = {'term_id': payload.get('term_id')} if is_notice(board) else {}
                 return redirect(board_url('boards.post_detail', slug=slug, post_id=post_id, **values))
@@ -384,6 +392,7 @@ def init_board_routes(app, supabase, login_required):
         if int(rows[0]['author_id']) != int(session['user_id']) and session.get('user_role') != 'admin':
             return jsonify({'status': 'error', 'message': '권한이 없습니다.'}), 403
         supabase.table('posts').update({'deleted_at': datetime.now(timezone.utc).isoformat()}).eq('id', post_id).execute()
+        invalidate_cache('boards', 'search')
         return jsonify({'status': 'success'})
 
     @bp.route('/api/board/posts/<post_id>/comments', methods=['POST'])
@@ -460,6 +469,7 @@ def init_board_routes(app, supabase, login_required):
             return jsonify({'status': 'error', 'message': '권한이 없습니다.'}), 403
         try:
             created = supabase.table('boards').insert(board_definition(request.json or {})).execute().data[0]
+            invalidate_cache('boards', 'search')
             return jsonify({'status': 'success', 'board': created})
         except Exception as exc:
             return jsonify({'status': 'error', 'message': str(exc)}), 400
@@ -471,6 +481,7 @@ def init_board_routes(app, supabase, login_required):
             return jsonify({'status': 'error', 'message': '권한이 없습니다.'}), 403
         try:
             supabase.table('boards').update(board_definition(request.json or {})).eq('id', board_id).execute()
+            invalidate_cache('boards', 'search')
             return jsonify({'status': 'success'})
         except Exception as exc:
             return jsonify({'status': 'error', 'message': str(exc)}), 400
@@ -482,6 +493,7 @@ def init_board_routes(app, supabase, login_required):
             return jsonify({'status': 'error', 'message': '권한이 없습니다.'}), 403
         for idx, board_id in enumerate((request.json or {}).get('board_ids') or []):
             supabase.table('boards').update({'display_order': (idx + 1) * 10}).eq('id', board_id).execute()
+            invalidate_cache('boards', 'search')
         return jsonify({'status': 'success'})
 
     @bp.route('/api/admin/board/posts/<post_id>/restore', methods=['POST'])
@@ -490,6 +502,7 @@ def init_board_routes(app, supabase, login_required):
         if not strict_admin():
             return jsonify({'status': 'error', 'message': '권한이 없습니다.'}), 403
         supabase.table('posts').update({'deleted_at': None}).eq('id', post_id).execute()
+        invalidate_cache('boards', 'search')
         return jsonify({'status': 'success'})
 
     app.register_blueprint(bp)

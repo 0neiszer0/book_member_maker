@@ -50,7 +50,7 @@ from recruitment_results import (
     DEFAULT_APPLICATION_QUESTIONS, normalize_application_questions, normalize_interview_slot_options,
     validate_application_submission, build_applicants_workbook,
 )
-from topic_autopen import open_due_topic_events
+from runtime_cache import invalidate_cache, load_seminar_terms, load_term_weeks
 from home_overview import date_label, member_seminar_summary, operations_summary, decorate_topic_submission_states
 from attendance_workflow import (attendance_is_confirmed, confirmed_history_session_ids,
                                  no_show_roster_ids, uses_legacy_absence_roster)
@@ -614,16 +614,15 @@ def main_index():
         return render_public_landing()
     home = attendance = None
     home_error = attendance_error = False
-    open_due_topic_events(supabase, datetime.now(timezone(timedelta(hours=9))).date())
     try:
         home = member_seminar_summary(supabase, session['user_id'])
     except Exception:
         app.logger.exception('Home seminar summary failed')
         home_error = True
     try:
-        _, term, report = _term_attendance_report((home or {}).get('term', {}).get('id') if (home or {}).get('term') else None)
-        mine = next((m for m in (report or {}).get('members', []) if str(m['id']) == str(session['user_id'])), None)
-        attendance = {'term': term, 'mine': mine, 'minimum': (report or {}).get('minimum', 3)}
+        term_id = (home or {}).get('term', {}).get('id') if (home or {}).get('term') else None
+        attendance = member_attendance_summary(term_id, session['user_id'],
+                                               preloaded_context=(home or {}).get('_attendance_context'))
     except Exception:
         app.logger.exception('Home attendance summary failed')
         attendance_error = True
@@ -768,6 +767,7 @@ def kakao_callback():
 
             if update_data:
                 supabase.table("members").update(update_data).eq("id", member['id']).execute()
+                invalidate_cache('members_dir', 'my_courses', 'search')
                 member.update(update_data)
         else:
             # ... (신규 사용자 '계정 연결' 로직은 기존과 동일) ...
@@ -891,6 +891,7 @@ def link_account_submit():
         }
         # [수정] .insert() 뒤에 .select()를 제거하고, 실행 결과에서 바로 .data를 사용합니다.
         new_member_response = supabase.table("members").insert(new_member_data).execute()
+        invalidate_cache('members_dir', 'my_courses', 'search')
         member = new_member_response.data[0]
 
         # notifications 테이블에 알림 생성
@@ -1024,6 +1025,7 @@ def update_profile():
 
         # 4. 데이터베이스를 업데이트합니다.
         supabase.table('members').update(update_data).eq('id', user_id).execute()
+        invalidate_cache('members_dir', 'my_courses', 'search')
 
         # 5. 프론트엔드가 페이지를 새로고침하므로 간단한 성공 메시지만 반환합니다.
         return jsonify({"status": "success", "message": "프로필이 저장되었습니다."})
@@ -1067,13 +1069,8 @@ def admin_dashboard():
         next_monday = None
 
     try:
-        all_members_res = supabase.table('members').select(
-            'id, name, is_active, member_status, role, email, department, gender, student_id, recruiting_class'
-        ).order('name').execute().data
-
-        # 생성된 발제문 취합 이벤트 목록 불러오기
+        member_count = supabase.table('members').select('id', count='exact').limit(1).execute().count or 0
         topic_events_res = supabase.table('topic_events').select('*').order('created_at', desc=True).execute()
-        topic_events = _auto_close_topic_events(topic_events_res.data or [])
 
         # 최근 조 편성 기록 (바로 수정하러 갈 수 있게 대시보드에 노출)
         latest_history_res = supabase.table('history').select('id, date, book_title') \
@@ -1081,34 +1078,36 @@ def admin_dashboard():
         latest_history = latest_history_res.data[0] if latest_history_res.data else None
 
         # 세미나 출석 투표 학기 목록
-        seminar_terms_res = supabase.table('seminar_terms').select('*') \
-            .order('start_date', desc=True).execute()
-        seminar_terms = seminar_terms_res.data or []
+        seminar_terms = load_seminar_terms(supabase)
+        term_sessions = []
         # 회차 수 카운트
         if seminar_terms:
             term_ids = [t['id'] for t in seminar_terms]
-            sess_counts_res = supabase.table('seminar_sessions').select('term_id') \
-                .in_('term_id', term_ids).execute()
+            term_sessions = supabase.table('seminar_sessions').select('id,term_id,seminar_week_id,meeting_date') \
+                .in_('term_id', term_ids).execute().data or []
             counts = {}
-            for row in (sess_counts_res.data or []):
+            for row in term_sessions:
                 counts[row['term_id']] = counts.get(row['term_id'], 0) + 1
             for t in seminar_terms:
                 t['session_count'] = counts.get(t['id'], 0)
                 t['share_url'] = f"{PUBLIC_BASE_URL}/seminar_vote?token={t['share_token']}"
 
+        topic_events = apply_effective_topic_status(
+            topic_events_res.data, term_sessions, today=datetime.now(timezone(timedelta(hours=9))).date(),
+        )
         overview = operations_summary(supabase, request.args.get('term_id'), request.args.get('session_id'))
 
     except Exception as e:
         app.logger.exception('Operations overview failed')
         load_error = True
-        all_members_res = []
+        member_count = 0
         topic_events = []
         seminar_terms = []
         latest_history = None
 
     return render_template(
         'admin_overview.html',
-        all_members=all_members_res,
+        member_count=member_count,
         meeting_date=next_monday,
         topic_events=topic_events,
         seminar_terms=seminar_terms,
@@ -1497,6 +1496,7 @@ def _mutate_member(member_id, action, payload):
     }).execute().data or {}
     if not result.get('accepted'):
         return jsonify(error='계정 보호 조건 또는 최신 상태가 변경되어 작업을 중단했습니다.'), 409
+    invalidate_cache('members_dir', 'my_courses', 'search')
     return jsonify(status='success', message='멤버 정보가 변경되었습니다.')
 
 
@@ -1560,6 +1560,7 @@ def create_member():
                 val = None
             insert_fields[field] = val
         created = supabase.table('members').insert(insert_fields).execute().data or []
+        invalidate_cache('members_dir', 'my_courses', 'search')
         public_fields = ('id', 'name', 'student_id', 'department', 'gender', 'is_active', 'member_status')
         return jsonify({"status": "success", "message": f"{name} 멤버가 추가되었습니다.",
                         "member": {key: created[0].get(key) for key in public_fields} if created else None})
@@ -1735,6 +1736,7 @@ def merge_members():
 
         # 마지막으로 source 삭제
         supabase.table('members').delete().eq('id', source_id).execute()
+        invalidate_cache('members_dir', 'my_courses', 'search')
 
         return jsonify({
             "status": "success",
@@ -1803,6 +1805,7 @@ def handle_notification(notif_id):
             }).execute().data or {}
             if not result.get('accepted'):
                 return jsonify(error='승인 조건이 변경되었거나 수동 점검이 필요한 요청입니다.'), 409
+            invalidate_cache('members_dir', 'my_courses', 'search')
             return jsonify(status='success')
 
         # 2. 알림의 상태를 'approved' 또는 'denied'로 업데이트
@@ -2749,6 +2752,7 @@ def save_group_record_to_db(date, present, facilitators, groups, book_title=None
         if genre:
             record["genre"] = genre.strip()
         insert_res = supabase.table("history").insert(record).execute()
+        invalidate_cache('my_courses', 'search')
         history_id = insert_res.data[0]['id'] if insert_res.data else None
 
         # 2. history를 원본으로 해당 사람 쌍을 다시 계산한다.
@@ -2867,6 +2871,7 @@ def bookclub_api_delete_history():
 
         # 2. 실제 삭제
         supabase.table("history").delete().eq("id", record_id).execute()
+        invalidate_cache('my_courses', 'search')
 
         deleted_groups = deleted_record.get("groups", []) or []
         affected_keys = _pair_keys_from_groups(deleted_groups)
@@ -3447,6 +3452,7 @@ def _ensure_term_weeks(term_id, dates):
     missing = [{'term_id': term_id, 'week_start': value} for value in starts if value not in by_start]
     if missing:
         supabase.table('seminar_weeks').insert(missing).execute()
+        invalidate_cache('terms', 'seminar_ctx', 'pre_seminar', 'search')
         existing = supabase.table('seminar_weeks').select('id, week_start') \
             .eq('term_id', term_id).execute().data or []
         by_start = {row['week_start']: row['id'] for row in existing}
@@ -3496,6 +3502,7 @@ def seminar_term_create():
             'max_capacity': max_capacity,
             'is_active': True,
         }).execute()
+        invalidate_cache('terms', 'seminar_ctx', 'pre_seminar', 'my_courses', 'search')
         term = term_res.data[0]
         created_term_id = term['id']
 
@@ -3504,6 +3511,7 @@ def seminar_term_create():
         sessions_payload = [_session_payload(term['id'], d, dt, weeks) for d, dt in dates]
         if sessions_payload:
             supabase.table('seminar_sessions').insert(sessions_payload).execute()
+            invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
 
         # A new semester starts with the active roster from the paired previous
         # operating block.  Save through the same revisioned transaction as
@@ -3528,6 +3536,7 @@ def seminar_term_create():
             'p_entries': entries,
             'p_actor': session.get('user_id'),
         }).execute().data or {}
+        invalidate_cache('terms', 'seminar_ctx')
         if not roster_result.get('accepted'):
             raise RuntimeError('새 학기 회원 명단을 초기화하지 못했습니다.')
         term['roster_revision'] = roster_result['revision']
@@ -3548,6 +3557,7 @@ def seminar_term_create():
             try:
                 # Exact rollback target: sessions and the roster cascade with it.
                 supabase.table('seminar_terms').delete().eq('id', created_term_id).execute()
+                invalidate_cache('terms', 'seminar_ctx', 'pre_seminar', 'my_courses', 'search')
             except Exception:
                 app.logger.exception('Failed to roll back incomplete seminar term %s', created_term_id)
         return jsonify({'status': 'error', 'message': str(e)}), 500
@@ -3569,6 +3579,7 @@ def seminar_term_update(term_id):
             update['is_active'] = v if isinstance(v, bool) else str(v).lower() in ('true', '1', 'on', 'yes')
         if update:
             supabase.table('seminar_terms').update(update).eq('id', term_id).execute()
+            invalidate_cache('terms', 'seminar_ctx', 'pre_seminar', 'my_courses', 'search')
 
         # 기간이 변경된 경우, 누락된 회차만 추가 (기존 회차는 보존)
         if 'start_date' in update or 'end_date' in update:
@@ -3584,6 +3595,7 @@ def seminar_term_update(term_id):
                     to_insert.append(_session_payload(term_id, d, dt, weeks))
             if to_insert:
                 supabase.table('seminar_sessions').insert(to_insert).execute()
+                invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
 
         return jsonify({'status': 'success'})
     except Exception as e:
@@ -3596,7 +3608,9 @@ def seminar_term_update(term_id):
 def seminar_term_delete(term_id):
     try:
         supabase.table('seminar_terms').update({'is_active': False}).eq('id', term_id).execute()
+        invalidate_cache('terms', 'seminar_ctx', 'pre_seminar', 'my_courses', 'search')
         supabase.table('seminar_sessions').update({'is_active': False}).eq('term_id', term_id).execute()
+        invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
         return jsonify({'status': 'success', 'archived': True})
     except Exception as e:
         app.logger.error(f"seminar_term_delete error: {e}", exc_info=True)
@@ -3610,6 +3624,7 @@ def seminar_session_toggle(session_id):
         cur = supabase.table('seminar_sessions').select('is_active').eq('id', session_id).single().execute().data
         new_val = not bool(cur.get('is_active'))
         supabase.table('seminar_sessions').update({'is_active': new_val}).eq('id', session_id).execute()
+        invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
         return jsonify({'status': 'success', 'is_active': new_val})
     except Exception as e:
         app.logger.error(f"seminar_session_toggle error: {e}", exc_info=True)
@@ -3730,24 +3745,22 @@ def admin_seminar_term(term_id):
 
 
 def _load_weekly_seminar_view(term_id=None):
-    terms = supabase.table('seminar_terms').select('*').order('start_date', desc=True).execute().data or []
+    terms = load_seminar_terms(supabase)
     if not terms:
         return terms, None, []
     term = next((row for row in terms if str(row['id']) == str(term_id)), None)
     if term is None:
         term = choose_term(terms)
 
-    weeks = supabase.table('seminar_weeks').select('*').eq('term_id', term['id']) \
-        .order('week_start').execute().data or []
+    weeks = load_term_weeks(supabase, term['id'])
     week_ids = [row['id'] for row in weeks]
     sessions = []
     topics = []
     if week_ids:
-        open_due_topic_events(supabase, datetime.now(timezone(timedelta(hours=9))).date())
         sessions = supabase.table('seminar_sessions').select('*').in_('seminar_week_id', week_ids) \
             .order('meeting_date').execute().data or []
         topics = supabase.table('topic_events').select('*').in_('seminar_week_id', week_ids).order('created_at', desc=True).execute().data or []
-        topics = _auto_close_topic_events(topics)
+        topics = apply_effective_topic_status(topics, sessions, today=datetime.now(timezone(timedelta(hours=9))).date())
 
     session_ids = [row['id'] for row in sessions]
     topic_ids = [row['id'] for row in topics]
@@ -3935,7 +3948,9 @@ def seminar_session_update_book(session_id):
             supabase.table('seminar_weeks').update({
                 **update, 'needs_review': False, 'updated_at': datetime.now(timezone.utc).isoformat()
             }).eq('id', week_id).execute()
+            invalidate_cache('terms', 'seminar_ctx', 'pre_seminar', 'search')
             supabase.table('seminar_sessions').update(update).eq('seminar_week_id', week_id).execute()
+            invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
             supabase.table('topic_events').update(update).eq('seminar_week_id', week_id).execute()
             linked_sessions = supabase.table('seminar_sessions').select('id') \
                 .eq('seminar_week_id', week_id).execute().data or []
@@ -3943,8 +3958,10 @@ def seminar_session_update_book(session_id):
             if session_ids:
                 supabase.table('history').update({'book_title': book_title or None}) \
                     .in_('seminar_session_id', session_ids).execute()
+                invalidate_cache('my_courses', 'search')
         else:
             supabase.table('seminar_sessions').update(update).eq('id', session_id).execute()
+            invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
             supabase.table('topic_events').update(update).eq('seminar_session_id', session_id).execute()
         return jsonify({'status': 'success'})
     except Exception as e:
@@ -3992,6 +4009,7 @@ def seminar_session_update_voting_window(session_id):
             'vote_open_at': new_open,
             'vote_close_at': new_close,
         }).eq('id', session_id).execute()
+        invalidate_cache('seminar_ctx')
 
         # 새 윈도우를 다시 계산해서 반환 (NULL이면 기본 규칙으로)
         sess = supabase.table('seminar_sessions') \
@@ -4841,6 +4859,7 @@ def update_history_meta(history_id):
             update['attendance_confirmed_at'] = datetime.now(timezone.utc).isoformat()
 
         supabase.table('history').update(update).eq('id', history_id).execute()
+        invalidate_cache('my_courses', 'search')
 
         # 세미나 운영 화면에서 생성된 기록은 도서명이 주차·회차·발제문에도 공유된다.
         # 기록 화면에서 고쳐도 원본 일정과 짝 회차가 즉시 같은 제목을 보도록 역동기화한다.
@@ -4855,19 +4874,23 @@ def update_history_meta(history_id):
                     'needs_review': False,
                     'updated_at': datetime.now(timezone.utc).isoformat(),
                 }).eq('id', week_id).execute()
+                invalidate_cache('terms', 'seminar_ctx', 'pre_seminar', 'search')
                 linked_sessions = supabase.table('seminar_sessions').select('id') \
                     .eq('seminar_week_id', week_id).execute().data or []
                 linked_session_ids = [row['id'] for row in linked_sessions]
                 supabase.table('seminar_sessions').update(title_update) \
                     .eq('seminar_week_id', week_id).execute()
+                invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
                 supabase.table('topic_events').update(title_update) \
                     .eq('seminar_week_id', week_id).execute()
                 if linked_session_ids:
                     supabase.table('history').update(title_update) \
                         .in_('seminar_session_id', linked_session_ids).execute()
+                    invalidate_cache('my_courses', 'search')
             else:
                 supabase.table('seminar_sessions').update(title_update) \
                     .eq('id', linked_session_id).execute()
+                invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
                 supabase.table('topic_events').update(title_update) \
                     .eq('seminar_session_id', linked_session_id).execute()
 
@@ -4894,6 +4917,7 @@ def records_history_delete(history_id):
         old_res = supabase.table('history').select('groups, date').eq('id', history_id).execute()
         old_row = (old_res.data or [None])[0]
         supabase.table('history').delete().eq('id', history_id).execute()
+        invalidate_cache('my_courses', 'search')
         if old_row:
             affected_keys = _pair_keys_from_groups(old_row.get('groups') or [])
             if affected_keys:
@@ -4977,6 +5001,7 @@ def seminar_session_add_no_shows(session_id):
                 supabase.table('seminar_sessions').update({
                     'actual_member_ids': [mid for mid in target['actual_member_ids'] if mid not in new_member_ids],
                 }).eq('id', session_id).execute()
+                invalidate_cache('seminar_ctx')
         # 이미 저장된 계획표가 있더라도 미연락 불참자는 실제 만남으로 세지 않는다.
         _rebuild_matrix_for_session(session_id)
         return jsonify({
@@ -5052,14 +5077,18 @@ def seminar_week_update(week_id):
             **update, 'note': note or None, 'needs_review': False,
             'updated_at': datetime.now(timezone.utc).isoformat(),
         }).eq('id', week_id).execute()
+        invalidate_cache('terms', 'seminar_ctx', 'pre_seminar', 'search')
         supabase.table('seminar_sessions').update(update).eq('seminar_week_id', week_id).execute()
+        invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
         supabase.table('topic_events').update(update).eq('seminar_week_id', week_id).execute()
         session_ids = [row['id'] for row in sessions]
         supabase.table('history').update({'book_title': book_title or None}) \
             .in_('seminar_session_id', session_ids).execute()
+        invalidate_cache('my_courses', 'search')
         for sid, name in moderator_updates.items():
             updated = supabase.table('seminar_sessions').update({'moderator_name': name}) \
                 .eq('id', sid).eq('seminar_week_id', week_id).execute().data or []
+            invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
             if not updated:
                 raise RuntimeError('사회자를 저장할 회차가 변경되었거나 삭제되었습니다.')
         return jsonify({'status': 'success'})
@@ -5082,11 +5111,11 @@ def admin_rebuild_bookclub_matrix():
 
 # 게시판은 별도 모듈에 두되 기존 Flask 세션/Supabase 클라이언트를 그대로 공유한다.
 from boards import init_board_routes
-init_board_routes(app, supabase, login_required)
+init_board_routes(app, supabase, login_required, get_navigation_db=lambda: supabase)
 
 # 발제문(토픽) 라우트를 별도 모듈로 분리한다. engagement가 공유 발제문 마감 처리용
 # `_auto_close_topic_events`를 lifecycle 콜백으로 받으므로 engagement보다 먼저 등록한다.
-from topic_routes import init_topic_routes
+from topic_routes import apply_effective_topic_status, init_topic_routes
 _topic_routes_api = init_topic_routes(app, lambda: supabase, login_required,
                                       lambda: datetime, PUBLIC_BASE_URL)
 _auto_close_topic_events = _topic_routes_api.auto_close_topic_events
@@ -5098,7 +5127,9 @@ init_engagement_routes(app, supabase, login_required, _voting_window_for,
                        topic_event_lifecycle=_auto_close_topic_events)
 
 from attendance_routes import init_attendance_routes
-_term_attendance_report = init_attendance_routes(app, lambda: supabase, login_required, _rebuild_matrix_for_session)
+_term_attendance_report, member_attendance_summary = init_attendance_routes(
+    app, lambda: supabase, login_required, _rebuild_matrix_for_session,
+)
 from club_room import init_club_room_routes
 init_club_room_routes(app, lambda: supabase, login_required)
 from integrated_calendar import init_calendar_routes

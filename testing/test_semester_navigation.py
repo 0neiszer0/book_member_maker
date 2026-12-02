@@ -36,6 +36,7 @@ class NavigationRoutesTests(unittest.TestCase):
 
     def setUp(self):
         rows = fixture()
+        rows['boards'] = []
         rows['history'] = [dict(id='own', date='2025-04-01', book_title='내가 읽은 책', actual_member_ids=[1], attendance_confirmed_at='yes'),
                            dict(id='other', date='2024-04-01', book_title='다른 사람의 책', actual_member_ids=[2], attendance_confirmed_at='yes')]
         self.db = WriteDB(rows)

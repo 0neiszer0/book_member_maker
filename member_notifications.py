@@ -9,6 +9,7 @@ from flask import abort, jsonify, render_template, request, session, make_respon
 from cryptography.hazmat.primitives.asymmetric import ec
 from lms_learning import historical_courses
 from db_read import all_rows
+from runtime_cache import APP_CACHE, db_scope
 
 KST = timezone(timedelta(hours=9))
 
@@ -165,10 +166,17 @@ def init_member_notifications(app, get_db, login_required):
 
     def past_courses_for_current_member():
         db = get_db()
-        members = all_rows(db.table('members').select('id,name').order('id'))
-        histories = all_rows(db.table('history').select('id,date,book_title,present,actual_member_ids,attendance_confirmed_at,seminar_session_id').order('id'))
-        terms = db.table('seminar_terms').select('id,name,start_date,end_date').execute().data or []
-        sessions = all_rows(db.table('seminar_sessions').select('id,term_id').order('id'))
+
+        def load():
+            members = all_rows(db.table('members').select('id,name').order('id'))
+            histories = all_rows(db.table('history').select(
+                'id,date,book_title,present,actual_member_ids,attendance_confirmed_at,seminar_session_id'
+            ).order('id'))
+            terms = db.table('seminar_terms').select('id,name,start_date,end_date').execute().data or []
+            sessions = all_rows(db.table('seminar_sessions').select('id,term_id').order('id'))
+            return members, histories, terms, sessions
+
+        members, histories, terms, sessions = APP_CACHE.get_or_load(('my_courses', db_scope(db)), load, db=db)
         return historical_courses(members, histories, terms, session['user_id'], datetime.now(KST).date(), sessions)
 
     @app.get('/api/my/courses')

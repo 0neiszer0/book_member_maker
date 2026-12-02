@@ -1,6 +1,7 @@
 """Admin-only semester roster drafts, carry-forward and atomic saves."""
 import secrets
 from flask import abort, jsonify, render_template, request, session
+from runtime_cache import invalidate_cache, load_seminar_terms
 from term_membership import automatic_source_terms, choose_term, validate_entries, STATUSES, ENTRY_TYPES
 
 
@@ -19,7 +20,7 @@ def init_term_membership_routes(app, get_db, login_required, create_member, crea
     @login_required(role='admin')
     def admin_term_members():
         db = get_db()
-        terms = db.table('seminar_terms').select('*').order('start_date', desc=True).execute().data or []
+        terms = load_seminar_terms(db)
         term = choose_term(terms, request.args.get('term_id'))
         if request.args.get('term_id') and not term:
             abort(404)
@@ -59,6 +60,7 @@ def init_term_membership_routes(app, get_db, login_required, create_member, crea
             return jsonify(message='저장 결과를 확인하지 못했습니다. 새로고침 후 명단을 먼저 확인해주세요.'), 503
         if not result.get('accepted'):
             return jsonify(message='다른 운영진의 변경이 있습니다. 새로고침 후 다시 확인해주세요.'), 409
+        invalidate_cache('terms', 'seminar_ctx')
         return jsonify(status='success', revision=result['revision'])
 
     @app.post('/api/admin/term_members/new_member')

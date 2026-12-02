@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 from uuid import UUID
 from flask import abort, jsonify, render_template, request, session
 from member_notifications import check_csrf
+from runtime_cache import invalidate_cache
 from operations import CAPABILITIES, KST, request_operations, request_member, active, pending_work
 
 def init_operation_routes(app, get_db, login_required):
@@ -114,6 +115,8 @@ def init_operation_routes(app, get_db, login_required):
             if caps is not None and (not isinstance(caps, list) or any(c not in CAPABILITIES for c in caps)):
                 abort(400)
         result = db.rpc('save_term_officers', {'p_term': term_id, 'p_actor': member['id'], 'p_revision': data['revision'], 'p_entries': entries}).execute().data or {}
+        if result.get('accepted'):
+            invalidate_cache('terms', 'seminar_ctx')
         return (jsonify(result), 200 if result.get('accepted') else 409)
 
     @app.get('/operations/terms/<term_id>/rules')

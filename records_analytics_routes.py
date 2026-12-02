@@ -8,6 +8,8 @@
 예외는 로그에만 남기고 클라이언트에는 원문 예외(str(e))를 절대 노출하지 않는다.
 """
 import math
+import os
+from collections import Counter
 from datetime import date
 
 from flask import flash, redirect, render_template, request, url_for
@@ -171,38 +173,44 @@ def init_records_analytics_routes(app, get_supabase, login_required, get_term_ra
                 key=lambda item: (-item[1], item[0]),
             )[:15]
 
-            # 벽돌책/소모임 월별 세션 카운트 (학기 필터 적용)
-            bb_monthly, sg_monthly = {}, {}
-            try:
-                bbq = db().table('brick_book_sessions').select('meeting_date')
+            def activity_stats(session_table, parent_table, parent_id):
+                columns = f'{parent_id}, meeting_date' if start and end else 'meeting_date'
+                query = db().table(session_table).select(columns)
                 if start and end:
-                    bbq = bbq.gte('meeting_date', start).lte('meeting_date', end)
-                bb_sess = bbq.execute().data or []
-                for s in bb_sess:
-                    ym = str(s.get('meeting_date') or '')[:7]
-                    if ym: bb_monthly[ym] = bb_monthly.get(ym, 0) + 1
-            except Exception: pass
-            try:
-                sgq = db().table('study_group_sessions').select('meeting_date')
-                if start and end:
-                    sgq = sgq.gte('meeting_date', start).lte('meeting_date', end)
-                sg_sess = sgq.execute().data or []
-                for s in sg_sess:
-                    ym = str(s.get('meeting_date') or '')[:7]
-                    if ym: sg_monthly[ym] = sg_monthly.get(ym, 0) + 1
-            except Exception: pass
+                    sessions = query.gte('meeting_date', start).lte('meeting_date', end).execute().data or []
+                    count = len({row.get(parent_id) for row in sessions})
+                else:
+                    try:
+                        sessions = query.execute().data or []
+                    except Exception:
+                        app.logger.warning("Activity monthly counts unavailable: %s", session_table, exc_info=True)
+                        sessions = []
+                    count = db().table(parent_table).select('id', count='exact').execute().count or 0
+                monthly = Counter(str(row['meeting_date'])[:7] for row in sessions if row.get('meeting_date'))
+                return count, monthly
 
-            # 벽돌책/소모임 카운트: 학기 내 세션이 있는 것만
-            if start and end:
-                bb_count = len({s.get('brick_book_id') for s in (db().table('brick_book_sessions')
-                    .select('brick_book_id, meeting_date').gte('meeting_date', start).lte('meeting_date', end)
-                    .execute().data or [])})
-                sg_count = len({s.get('study_group_id') for s in (db().table('study_group_sessions')
-                    .select('study_group_id, meeting_date').gte('meeting_date', start).lte('meeting_date', end)
-                    .execute().data or [])})
+            bb_count, bb_monthly = activity_stats('brick_book_sessions', 'brick_books', 'brick_book_id')
+            sg_count, sg_monthly = activity_stats('study_group_sessions', 'study_groups', 'study_group_id')
+
+            page = max(1, request.args.get('page', 1, type=int))
+            member_q = (request.args.get('member_q') or '').strip()
+            try:
+                page_size = int(os.environ.get('ANALYTICS_PAGE_SIZE', '25'))
+            except ValueError:
+                page_size = 25
+            if member_q:
+                needle = member_q.casefold()
+                visible_attendance_members = [
+                    row for row in visible_attendance_members
+                    if any(needle in str(row.get(field) or '').casefold() for field in ('name', 'student_id'))
+                ]
+            total_pages = 1
+            if page_size > 0:
+                total_pages = max(1, (len(visible_attendance_members) + page_size - 1) // page_size)
+                page = min(page, total_pages)
+                visible_attendance_members = visible_attendance_members[(page - 1) * page_size:page * page_size]
             else:
-                bb_count = db().table('brick_books').select('id', count='exact').execute().count or 0
-                sg_count = db().table('study_groups').select('id', count='exact').execute().count or 0
+                page = 1
 
             terms = get_terms_for_filter()
             return render_template('records_analytics.html',
@@ -215,6 +223,7 @@ def init_records_analytics_routes(app, get_supabase, login_required, get_term_ra
                                    sg_monthly=dict(sorted(sg_monthly.items())),
                                    top_attendees=top_attendees,
                                    attendance_members=visible_attendance_members,
+                                   page=page, total_pages=total_pages, member_q=member_q,
                                    attendance_sessions=attendance_sessions,
                                    attendance_matrix=attendance_matrix,
                                    attendance_counts=attendance_counts,

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone, date
 from calendar import monthrange
 from flask import g, request, session
 from db_read import all_rows
+from runtime_cache import load_seminar_terms
 
 KST = timezone(timedelta(hours=9))
 CAPABILITIES = {'members': '회원 관리·신청 처리', 'attendance': '실제 출석 확정', 'tasks': '업무·반복 알림 관리'}
@@ -14,7 +15,7 @@ def active(member):
 class Operations:
     def __init__(self, db):
         self.db = db
-        self.terms = db.table('seminar_terms').select('*').order('start_date').execute().data or []
+        self.terms = list(reversed(load_seminar_terms(db)))
         self.roles = {r['id']: r for r in db.table('operation_roles').select('*').execute().data or []}
         self.assignments = all_rows(db.table('term_officers').select('*').order('id'))
 
@@ -32,14 +33,16 @@ class Operations:
             return False
         if member.get('role') == 'admin':
             return True
-        terms = self.target_terms(term_id, today)
-        for term in terms:
-            if not term.get('operations_initialized_at') and member.get('role') == 'officer':
-                return True  # Existing staff keep access until this term is explicitly configured.
-            for assignment in self.assigned(member['id'], term['id']):
-                caps = assignment.get('capabilities')
-                if capability in (caps if caps is not None else self.roles[assignment['role_id']].get('capabilities', [])):
-                    return True
+        from term_membership import choose_term
+        term = choose_term(load_seminar_terms(self.db, for_authorization=True), term_id, today)
+        if term is None:
+            return False
+        if not term.get('operations_initialized_at') and member.get('role') == 'officer':
+            return True  # Existing staff keep access until this term is explicitly configured.
+        for assignment in self.assigned(member['id'], term['id']):
+            caps = assignment.get('capabilities')
+            if capability in (caps if caps is not None else self.roles[assignment['role_id']].get('capabilities', [])):
+                return True
         return False
 
     def recipients(self, members, capability, term_id=None, today=None):
