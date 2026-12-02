@@ -244,6 +244,36 @@ test('anonymous public HTML: first request MISS stores, second is a HIT without 
     assert.equal(fake.store.size,1);
   });
 });
+test('edge HTML MISS and HIT omit origin compression and cache metadata', async () => {
+  await withEdge(async () => {
+    // Fetch supplies the decoded body even when the origin encoding headers remain.
+    globalThis.fetch = async () => htmlOrigin({
+      'Content-Encoding': 'gzip',
+      'Content-Length': '42',
+      'Vary': 'Accept-Encoding',
+    });
+    for (const status of ['MISS', 'HIT']) {
+      const response = await proxy.fetch(new Request('https://knu-read.xyz/archive'), edgeEnv);
+      assert.equal(response.headers.get('X-Edge-HTML-Cache'), status);
+      for (const name of ['Content-Encoding', 'Content-Length', 'Vary', 'X-App-Public-Cacheable']) {
+        assert.equal(response.headers.get(name), null, name);
+      }
+      assert.equal(await response.text(), '<html>' + 'x'.repeat(40) + '</html>');
+    }
+  });
+});
+
+test('speculation rejects a noncanonical raw path even for a public destination', async () => {
+  const request = {
+    url: 'https://knu-read.xyz/archive/./example',
+    method: 'GET',
+    headers: new Headers({'Sec-Purpose': 'prefetch'}),
+  };
+  const response = await proxy.fetch(request, edgeEnv);
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+});
+
 test('cookies, authorization, kill switch, queries and private paths bypass the edge cache entirely',async()=>{
   await withEdge(async(fake)=>{
     let originCalls=0;

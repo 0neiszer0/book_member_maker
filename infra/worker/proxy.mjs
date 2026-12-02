@@ -17,17 +17,21 @@ function guardSpeculativeRequest(request, url) {
   const purpose = `${request.headers.get('Sec-Purpose') || ''},${request.headers.get('Purpose') || ''}`.toLowerCase();
   if (!/(?:^|[\s,;])(?:prefetch|prerender)(?:$|[\s,;])/.test(purpose)) return null;
   const safeMethod = request.method === 'GET' || request.method === 'HEAD';
-  const allowed = safeMethod && !url.pathname.includes('..') && !url.pathname.includes('//') &&
+  const allowed = safeMethod && rawPathname(request.url) === url.pathname &&
+    !url.pathname.includes('..') && !url.pathname.includes('//') &&
     ((url.pathname.startsWith('/static/') && !url.search) || isCleanPublicPath(url));
   if (allowed) return null;
   return new Response('Forbidden', {status: 403, headers: {'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8'}});
 }
 
-function browserCopy(response, status, method) {
+function browserCopy(response, status) {
   const headers = new Headers(response.headers);
-  for (const name of ['X-App-Public-Cacheable', 'X-App-Origin-Auth', 'CDN-Cache-Control', 'Cloudflare-CDN-Cache-Control', 'Content-Length']) {
+  for (const name of ['X-App-Public-Cacheable', 'X-App-Origin-Auth', 'CDN-Cache-Control', 'Cloudflare-CDN-Cache-Control', 'Content-Length', 'Content-Encoding']) {
     headers.delete(name);
   }
+  const vary = (headers.get('Vary') || '').split(',').map(value => value.trim())
+    .filter(value => value && value.toLowerCase() !== 'accept-encoding');
+  if (vary.length) headers.set('Vary', vary.join(', ')); else headers.delete('Vary');
   headers.set('Cache-Control', BROWSER_HTML_CACHE_CONTROL);
   headers.set('X-Edge-HTML-Cache', status);
   return headers;
