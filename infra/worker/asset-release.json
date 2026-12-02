@@ -1,6 +1,320 @@
 {
-  "revision": "25e722f7797d32bf663f06357f2664ee76f70b75",
+  "schema": 1,
+  "revision": "17a185f325505bc5a5c3d651a5bc03b0cd23b70f",
+  "digest": "3204b1f2d796a967745c145246ae6e65d857fcc032bb0fcc3c2fa94898f9ceb7",
+  "prefix": "_v/3204b1f2d796a967745c145246ae6e65d857fcc032bb0fcc3c2fa94898f9ceb7",
+  "files": {
+    "app_ui.css": {
+      "sha256": "e1d3fb06af5ac44c328e38adc52ebe75d2c8c8eec85a9102f0e51d382370ff9e",
+      "bytes": 43388
+    },
+    "app_ui.js": {
+      "sha256": "3112b0ef93eb03dce6ddd008701eb7753bd3c7aca18d5264fc066f1376d65b54",
+      "bytes": 48489
+    },
+    "attendance_roster.js": {
+      "sha256": "88a5395257f9c1e559cf1b124a1a911692018fdd13de4612507c68b18a95b23a",
+      "bytes": 8155
+    },
+    "auth_code_boxes.js": {
+      "sha256": "039088a4519e3dbbd0b1321e0ac9f4989ae6a2e91dddd54f51c62114baf3d658",
+      "bytes": 5342
+    },
+    "board_editor.js": {
+      "sha256": "2f7be81d8960889f21a42f2e77cb8fbd40a0a46b1ee7453747f4c1ac16c659d5",
+      "bytes": 3744
+    },
+    "chart.js": {
+      "sha256": "bce154080959c574be0bb6b1a924ff32f08ebc6ff460c159171f51c53802c844",
+      "bytes": 206944
+    },
+    "club_room.js": {
+      "sha256": "c45b43dcfc5d032b86320e719932b435743c5ace39288c4913d7d8eac8d19571",
+      "bytes": 22546
+    },
+    "fonts/Lato-Bold.woff2": {
+      "sha256": "0f2d2c05dd6ede3e403678f1831ea8352e90fdd69b979cf440531427cc3f7842",
+      "bytes": 30980
+    },
+    "fonts/Lato-OFL.txt": {
+      "sha256": "7485adb6284b2631440b4687236d38e6b43c66ecbd834486b9e291800b992683",
+      "bytes": 4811
+    },
+    "fonts/Lato-Regular.woff2": {
+      "sha256": "58671f2b7fd7fe352329e90bff5a22c5cf9e7ee0912db29883feded9c1207648",
+      "bytes": 30864
+    },
+    "fonts/NotoSansKR-OFL.txt": {
+      "sha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
+      "bytes": 4388
+    },
+    "fonts/NotoSansKR-kr-01.woff2": {
+      "sha256": "0ea67a81260ef640825fa4a6552fd14759c4a05feea6414bb992dc0ad4341081",
+      "bytes": 30728
+    },
+    "fonts/NotoSansKR-kr-02.woff2": {
+      "sha256": "474b5fd6eb542507f47445e0142427eec3962890824bd1ef520aff9a555651a2",
+      "bytes": 39836
+    },
+    "fonts/NotoSansKR-kr-03.woff2": {
+      "sha256": "d9f49f6c82cbba6518abdc18d667a78930cfbd1b9e4e11b761a3f9dcb8dad9c2",
+      "bytes": 44940
+    },
+    "fonts/NotoSansKR-kr-04.woff2": {
+      "sha256": "6ff6e76de2198ceb1313ced942f69ec16eba63af464b4450031ce8bf3e13c35a",
+      "bytes": 37920
+    },
+    "fonts/NotoSansKR-kr-05.woff2": {
+      "sha256": "125d975d823a3642016cd61769b9f65d05c2ca876cae92b1ba11e8ef89444dc8",
+      "bytes": 32332
+    },
+    "fonts/NotoSansKR-kr-06.woff2": {
+      "sha256": "0ba2dbc59658c30b25066190317af00e1122ca4e0030d7de908c4ad7d7232ca6",
+      "bytes": 47352
+    },
+    "fonts/NotoSansKR-kr-07.woff2": {
+      "sha256": "97cbab58391658eaf954f56851a92d8d861515ef7b3be4f0e484a5098f794fba",
+      "bytes": 48784
+    },
+    "fonts/NotoSansKR-kr-08.woff2": {
+      "sha256": "7c1ffbb53a40909ed6872d5cf4386bc14ccdbcb3090b9bd92df30c0877e0990a",
+      "bytes": 39252
+    },
+    "fonts/NotoSansKR-kr-ext.woff2": {
+      "sha256": "3a35dd7106e2e074c3b7f0d54fd20f198f6c1a3c2bef0c42dae48bbeb8f36acc",
+      "bytes": 832208
+    },
+    "fonts/NotoSansKR-latin.woff2": {
+      "sha256": "58e5dd17e70e11a4a814f2eb6d279befdf196aba11a86b129f66f8c05b44a9a8",
+      "bytes": 85904
+    },
+    "group_drag.js": {
+      "sha256": "1b40094dfe307d63702119dd3008c9ec3dbab86f9f2f7fa759fcaa89eb08d710",
+      "bytes": 7243
+    },
+    "group_editor.js": {
+      "sha256": "74a7a683235822340c6a8497f0c956794d99572da09b148b2c13f371c5be2143",
+      "bytes": 19082
+    },
+    "html2canvas.js": {
+      "sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
+      "bytes": 198689
+    },
+    "icons/favicon-32.png": {
+      "sha256": "4a826120552ce4f93458504a8f0a2127fa9d94bf359d6a3eec4301388325ad85",
+      "bytes": 524
+    },
+    "icons/favicon.svg": {
+      "sha256": "c71a936434f107bc6dec42767489d4362bba7cab95c8f84cc5d9aa35ce8b7dbc",
+      "bytes": 360
+    },
+    "icons/icon-192.png": {
+      "sha256": "b4fe5bf0a6a952e0407454125c3fc9cd29e2749e7377519aa148424923c60408",
+      "bytes": 4982
+    },
+    "icons/icon-512.png": {
+      "sha256": "d882437aa71abd23205a2dc02b051866f65cb91885bc62473c0d560469712b4a",
+      "bytes": 15937
+    },
+    "integrated_calendar.js": {
+      "sha256": "36cedae090a51e89354878b658ba3d7115301e4df049229912606225de43b8f0",
+      "bytes": 11152
+    },
+    "lms.css": {
+      "sha256": "7588600998548723be1033ab2a65c09aefa998a30c306175caf1df17c7a919d6",
+      "bytes": 48225
+    },
+    "lms_admin_aux.css": {
+      "sha256": "30797126ab2999083eeb4a59867992d56b90dd471843ad91ce7e90760f845d56",
+      "bytes": 5243
+    },
+    "lms_archive.css": {
+      "sha256": "baa3b3e71dd2e47a7fac3dd2a77ec3b1359808b00084b09c2eefe055751db112",
+      "bytes": 3802
+    },
+    "lms_attendance.css": {
+      "sha256": "d631c4efa7c93724d322bb3139d4d36fe5163e566201f0e2b8c96a1f6482f611",
+      "bytes": 19863
+    },
+    "lms_auth.css": {
+      "sha256": "bb72d4466875ddd95392bdcb516e9dd18470cf67b049b9c1161c6cf6fc282e5d",
+      "bytes": 14932
+    },
+    "lms_boards.css": {
+      "sha256": "db4d02f5b554dfe374fa3c94452d6a70d1b1739eb23c69d0802c1529bcaf8194",
+      "bytes": 5202
+    },
+    "lms_calendar.css": {
+      "sha256": "9f9daf0fa73d068d802ea44c3940211b88d011f21390f15aedae7a302853bb76",
+      "bytes": 8288
+    },
+    "lms_classroom.css": {
+      "sha256": "870f0c1129cf43e741f306ce1df84c3462645582ff186b5d4b397bcd2b1cd1c4",
+      "bytes": 4390
+    },
+    "lms_engagement.css": {
+      "sha256": "5ab25eb5bdd6105a267edea2b1479ac6ab0ba8d39f773285f2c4ba1e46e67f14",
+      "bytes": 6281
+    },
+    "lms_feedback.css": {
+      "sha256": "5f40e29fb490cf82098b09a298ba4426caa588aab8338279494b99ecb9a02921",
+      "bytes": 3273
+    },
+    "lms_feedback.js": {
+      "sha256": "dd45f46699abbe3ffba13ff6e4a4d65784373305796f585e7792c1208e575d99",
+      "bytes": 3300
+    },
+    "lms_flash.js": {
+      "sha256": "747245a293b1cd6773f1cc98ec70af2b599f37e3ab2f286c224281be3a8390a2",
+      "bytes": 502
+    },
+    "lms_groups.css": {
+      "sha256": "136cea40a5470958e7a2ff10b49406b0ecde800f03fefa574b58a3402bfe296f",
+      "bytes": 17561
+    },
+    "lms_improvements.css": {
+      "sha256": "8e1101ee9de8b2a60588787196663287ce5911513009fed761d8e30dd3007271",
+      "bytes": 7089
+    },
+    "lms_member.css": {
+      "sha256": "2781bdb9140f995c8f19718ada1ddfff5e792eeb4413d8e3caf7f7a85351eacc",
+      "bytes": 6845
+    },
+    "lms_navigation.js": {
+      "sha256": "84dd66525d8d8a2ef9b393228237fdc58c95adcddfcc29430f091228490a03b2",
+      "bytes": 4820
+    },
+    "lms_operations.css": {
+      "sha256": "ebe592d7ce6c89dcbbdfacb961ff37eee55cda9158f3471eab1b214307d9c186",
+      "bytes": 38473
+    },
+    "lms_pre_seminar.css": {
+      "sha256": "6a243662241f79436c0cfefd834f6fac0d1fb647b91c8422bfbc729906170425",
+      "bytes": 14659
+    },
+    "lms_records.css": {
+      "sha256": "b40fb37d8c25837639182a5279044b1fd5ea5923ff14d1087e5e83d2a7a7d9a8",
+      "bytes": 28489
+    },
+    "lms_room.css": {
+      "sha256": "7a4ec45600cb09b160736f1156ed0c8a2f2ce92b7ad1a975d94df49fa2b0b109",
+      "bytes": 15710
+    },
+    "lms_term_membership.css": {
+      "sha256": "5419cb73ffd78b27acd5ed36ae1cb91fc3bdd46b9c749a26016911a306b8f1dc",
+      "bytes": 2235
+    },
+    "lms_topics.css": {
+      "sha256": "c77c6a00cefe0e101e4e1d383d2217b7923b44378e7d685bc9a803d9edec6f8b",
+      "bytes": 7931
+    },
+    "lms_ui_tokens.css": {
+      "sha256": "b54af7d6688ebfa04889bc8e91ed5c2860acf8af96213ec3f9a336183ede211c",
+      "bytes": 9383
+    },
+    "lms_wiki.css": {
+      "sha256": "b64f20ffa35b5c1fb480ae2aa7dd65a8fb8ee8130c864a8c2b23b78c5fb15f2d",
+      "bytes": 7829
+    },
+    "member_notifications.js": {
+      "sha256": "3819630a8adad9009ae9a0b9282e5060783f69d89089d18856e28605f1c44bd4",
+      "bytes": 5575
+    },
+    "og/club-preview-v2.png": {
+      "sha256": "262fafb6069bcdc485e19688229030b130b14ca3f72cc215dc22b4cd91ea3f63",
+      "bytes": 101030
+    },
+    "operations.css": {
+      "sha256": "9efb1da66a014151ab31f48789627eb471498c9f4f9241bce4e2ca1a4fbcce41",
+      "bytes": 1143
+    },
+    "operations.js": {
+      "sha256": "88798e1e04d455b56965c57a59fd3a7a21985170d7c27643f6c066e8500fdefc",
+      "bytes": 3995
+    },
+    "past_courses.js": {
+      "sha256": "ac72bf171e25e03c6598c6ce68a97825278f0f769fae72d5ffe45ea2d240c9fe",
+      "bytes": 2747
+    },
+    "pre_seminar_editor.css": {
+      "sha256": "d8558d5ba55ecd578e19b011d5b7a34adabcf8b42b97f58356b037cdc99344ef",
+      "bytes": 22510
+    },
+    "pre_seminar_editor.js": {
+      "sha256": "8126eb5769a08662f352c8d0cda75f1ae5f4713cc31ab0d3517fd45869178ed2",
+      "bytes": 111036
+    },
+    "pre_seminar_md.js": {
+      "sha256": "92af7f2fee15d923e9e736088cc00ced9025029367dc4494892a520057d7288b",
+      "bytes": 12722
+    },
+    "pre_seminar_reader.js": {
+      "sha256": "956fedb44a2c5e7fd33684e8336a42eebe651fc3fa920a6bcd60b64c61e42972",
+      "bytes": 2357
+    },
+    "public_landing.css": {
+      "sha256": "be7f91776aecfe49b21e575191b4b83da7588c92e174449c1a97112773e1ea95",
+      "bytes": 6371
+    },
+    "quick_search.css": {
+      "sha256": "42475911403ee88136619e240b3684e9940fd0ad90ef274927210a98a0e824c7",
+      "bytes": 4841
+    },
+    "quick_search.js": {
+      "sha256": "da029d52cc174ed1e9fdfa70c0ab50d01c7030a2503c81c2bafafeb57d4bd55e",
+      "bytes": 10914
+    },
+    "quill-2-0-3.css": {
+      "sha256": "1c7948cd13aa92fac6390319bc1e5e461823da171519d3a768db56164f871636",
+      "bytes": 24606
+    },
+    "quill-2-0-3.js": {
+      "sha256": "f6157c72ac9b3f51cdead426335688a027b12405d9d6a4daadd38a676b2d7ff2",
+      "bytes": 209274
+    },
+    "seminar_schedule.css": {
+      "sha256": "811bfdd8d643795dc0647870094fed9b6f59984c2d6677b15c442a8964a649b5",
+      "bytes": 2079
+    },
+    "seminar_schedule.js": {
+      "sha256": "0e998f53856983a48aa3759ba3d01cb7ebf584907e5a7e49a93135d4d1a25e15",
+      "bytes": 14328
+    },
+    "tailwind.css": {
+      "sha256": "bd7e353772cc3e836010914f236370f11116446eaffa3aa43171d0cfd4b730d0",
+      "bytes": 38207
+    },
+    "term_attendance.js": {
+      "sha256": "e9e4ef843ff2f7220a3937440e590c1ff4260ba309d1d9916912d4431d5cbc0c",
+      "bytes": 4028
+    },
+    "term_membership.js": {
+      "sha256": "dc4f1c6cf35fec2a72edab2070efcdfac362df5afc085c854bcbe4b32c594e47",
+      "bytes": 12239
+    },
+    "theme.css": {
+      "sha256": "c94dd11d1072a795c816901096b54fbd14b10cf4b888474bc24d35ab1cb84ec7",
+      "bytes": 9865
+    },
+    "topic_drafts.js": {
+      "sha256": "094e8871f69953b14ca5673545f10c9b8086e86ff78648917867aabb337e6b1a",
+      "bytes": 1807
+    },
+    "wiki_editor.css": {
+      "sha256": "081be48c95b3556b83a1f99bb71647001e9700816472c98a68b69f306b120241",
+      "bytes": 18968
+    },
+    "wiki_editor.js": {
+      "sha256": "5747c55d03a0f5550e0f5df11fefdb9c0f9d3ae950165ebdfbc877ef3ddd0dfd",
+      "bytes": 91253
+    },
+    "wiki_namu_visual.js": {
+      "sha256": "a6ee7d08151398a4de69268f34ee40b21d7ead3c7b840cf4202575447b2b19b3",
+      "bytes": 14386
+    }
+  },
   "retainedRevisions": [
+    "25e722f7797d32bf663f06357f2664ee76f70b75",
     "89c4dc7384e54aeb1854b88f89c05be2175589a5",
     "6528a241b68bc87ff3a1dea68b7d620a02e40e40",
     "a3d246b053b722f6e8dff968368ddc8e2f5d91dc",
