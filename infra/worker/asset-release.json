@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "revision": "edb7b629c225a8534a8f22f04deb35d881133f9b",
-  "digest": "cf47b4be4163d138cdedf883f0fa4076c75c028e31428c765e5267fa85d038d2",
-  "prefix": "_v/cf47b4be4163d138cdedf883f0fa4076c75c028e31428c765e5267fa85d038d2",
+  "revision": "949c247260b67b144d65ad6491d67eadcf18fcbf",
+  "digest": "900776d180ab9d45a6e7387c56c9675569222c34134b8a668a2870ed7f74b479",
+  "prefix": "_v/900776d180ab9d45a6e7387c56c9675569222c34134b8a668a2870ed7f74b479",
   "files": {
     "app_ui.css": {
       "sha256": "e1d3fb06af5ac44c328e38adc52ebe75d2c8c8eec85a9102f0e51d382370ff9e",
@@ -13,24 +13,28 @@
       "bytes": 48489
     },
     "attendance_roster.js": {
-      "sha256": "88a5395257f9c1e559cf1b124a1a911692018fdd13de4612507c68b18a95b23a",
-      "bytes": 8155
+      "sha256": "c973047dcd724ccbb77d6a2a3e824b1a79f50832496ad1325beda4de515b8180",
+      "bytes": 8747
     },
     "auth_code_boxes.js": {
       "sha256": "039088a4519e3dbbd0b1321e0ac9f4989ae6a2e91dddd54f51c62114baf3d658",
       "bytes": 5342
     },
     "board_editor.js": {
-      "sha256": "2f7be81d8960889f21a42f2e77cb8fbd40a0a46b1ee7453747f4c1ac16c659d5",
-      "bytes": 3744
+      "sha256": "d9e30254f3ae0a282c9bafb7c1e153031e99c1fe6b048ca0a4d212b654e21fbf",
+      "bytes": 4973
+    },
+    "book_suggest_helper.js": {
+      "sha256": "5dc6ea7c5071bdd9fbb178c9205a21497832232f9528d1482689ba214bc01cd2",
+      "bytes": 2056
     },
     "chart.js": {
       "sha256": "bce154080959c574be0bb6b1a924ff32f08ebc6ff460c159171f51c53802c844",
       "bytes": 206944
     },
     "club_room.js": {
-      "sha256": "c45b43dcfc5d032b86320e719932b435743c5ace39288c4913d7d8eac8d19571",
-      "bytes": 22546
+      "sha256": "5f6876fe80a7984e03353a9e48b600e55d5f191690e322587699e2874c591a1a",
+      "bytes": 22820
     },
     "fonts/Lato-Bold.woff2": {
       "sha256": "0f2d2c05dd6ede3e403678f1831ea8352e90fdd69b979cf440531427cc3f7842",
@@ -93,8 +97,8 @@
       "bytes": 7243
     },
     "group_editor.js": {
-      "sha256": "74a7a683235822340c6a8497f0c956794d99572da09b148b2c13f371c5be2143",
-      "bytes": 19082
+      "sha256": "640b78e548d12ef37ae30068e6d9ac7a88fbe3b62a8631bd0cbf209327b22cbf",
+      "bytes": 19431
     },
     "html2canvas.js": {
       "sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
@@ -121,8 +125,12 @@
       "bytes": 11152
     },
     "lms.css": {
-      "sha256": "2e4da2b15fbff3dc8354fd2e3b47823b5a4eb61f1f5ab7284631b63e914ff76c",
-      "bytes": 49325
+      "sha256": "6d611d98543eb9c13da9218da65837f54689a9dee8407e8522343b4eb2d0ad2e",
+      "bytes": 50616
+    },
+    "lms_action.js": {
+      "sha256": "7778b914397f622898ae1de38913130d1b407e56d9cfa5ad0a4462514048f9e9",
+      "bytes": 23844
     },
     "lms_admin_aux.css": {
       "sha256": "0d89228874a18a18a9256803a50e52d7d9ef77ccf6ffbe3e7834492d08c7814c",
@@ -185,8 +193,8 @@
       "bytes": 5079
     },
     "lms_operations.css": {
-      "sha256": "abcade9d2f60ac864f1657671623beaf237ec1b87c49538349e93cee27ca96a9",
-      "bytes": 38654
+      "sha256": "a2809660a38a2947992686145bdffbd5001614826c173cacc0b7175fa0f2aeb4",
+      "bytes": 39643
     },
     "lms_pre_seminar.css": {
       "sha256": "a0dfd33fab39cdb404c81c39e1ab90d76d0b1de7b18ac597b3345d3076e95850",
@@ -209,8 +217,8 @@
       "bytes": 7931
     },
     "lms_ui_tokens.css": {
-      "sha256": "ed7c01621e7eb6c662e8f1a1f5158e2afc57330b262ba135b219d6572d4da231",
-      "bytes": 9892
+      "sha256": "453609ae8b12596a5d2b5aed41224fb2ae6b1d27d3377642dad68e1f90d898ed",
+      "bytes": 13747
     },
     "lms_wiki.css": {
       "sha256": "2f12693b43bc29446e5b04976cb14a1be68604f0ecb88ee08476d9cebeaf793c",
@@ -229,8 +237,8 @@
       "bytes": 1143
     },
     "operations.js": {
-      "sha256": "88798e1e04d455b56965c57a59fd3a7a21985170d7c27643f6c066e8500fdefc",
-      "bytes": 3995
+      "sha256": "90bd1f69cb67eb19348672dbfe63cef85ca891b771bca3442fbb41e5732c7916",
+      "bytes": 4317
     },
     "past_courses.js": {
       "sha256": "ac72bf171e25e03c6598c6ce68a97825278f0f769fae72d5ffe45ea2d240c9fe",
@@ -241,8 +249,8 @@
       "bytes": 22757
     },
     "pre_seminar_editor.js": {
-      "sha256": "8126eb5769a08662f352c8d0cda75f1ae5f4713cc31ab0d3517fd45869178ed2",
-      "bytes": 111036
+      "sha256": "416747aa924b73d99aa6e686aa75c47b742b329ee2824b086e16f9306cd3060b",
+      "bytes": 111127
     },
     "pre_seminar_md.js": {
       "sha256": "92af7f2fee15d923e9e736088cc00ced9025029367dc4494892a520057d7288b",
@@ -252,17 +260,21 @@
       "sha256": "4cebcf43302379de204c040f1cda1c41c666a984cf2fc75211ed3efb4eb3dae2",
       "bytes": 6985
     },
+    "public_archive_filter.js": {
+      "sha256": "3c5bdbb8b01d3dc18326373cc5625fedcbdcf762499267acb5909c540eb29523",
+      "bytes": 3490
+    },
     "public_landing.css": {
       "sha256": "a3675f61adb49172c373cc3efd090af64143a1244382978396a1083d9eec3c69",
       "bytes": 6667
     },
     "quick_search.css": {
-      "sha256": "f9191b2ef7bd4ffa211deca679f341e5a51a43b0132744e2cb975e164e8b7508",
-      "bytes": 4843
+      "sha256": "58127f14ccdbb3fb61780d7ad6ce46bb34e8f1c3e74d51dd76747e7d815a6313",
+      "bytes": 5180
     },
     "quick_search.js": {
-      "sha256": "da029d52cc174ed1e9fdfa70c0ab50d01c7030a2503c81c2bafafeb57d4bd55e",
-      "bytes": 10914
+      "sha256": "6c341da02c48e08162521ab9da342597a0492515f12ec5891331ee65da18ab4e",
+      "bytes": 15488
     },
     "quill-2-0-3.css": {
       "sha256": "1c7948cd13aa92fac6390319bc1e5e461823da171519d3a768db56164f871636",
@@ -277,20 +289,20 @@
       "bytes": 2079
     },
     "seminar_schedule.js": {
-      "sha256": "0e998f53856983a48aa3759ba3d01cb7ebf584907e5a7e49a93135d4d1a25e15",
-      "bytes": 14328
+      "sha256": "0da146cd64153dde6ba6653775d13aa8534c6e6c5e796665ba67ee6da5834db6",
+      "bytes": 14476
     },
     "tailwind.css": {
       "sha256": "bd7e353772cc3e836010914f236370f11116446eaffa3aa43171d0cfd4b730d0",
       "bytes": 38207
     },
     "term_attendance.js": {
-      "sha256": "e9e4ef843ff2f7220a3937440e590c1ff4260ba309d1d9916912d4431d5cbc0c",
-      "bytes": 4028
+      "sha256": "8755a149184d167a012c7aa1daf41b1bdb5b6d9aaf0cdbd719e7463abdf7da65",
+      "bytes": 5143
     },
     "term_membership.js": {
-      "sha256": "dc4f1c6cf35fec2a72edab2070efcdfac362df5afc085c854bcbe4b32c594e47",
-      "bytes": 12239
+      "sha256": "90d271a8cdbaf555e28ff1bec4e986b98131452aee8db40c5c691948bd9a30b7",
+      "bytes": 12400
     },
     "theme.css": {
       "sha256": "c94dd11d1072a795c816901096b54fbd14b10cf4b888474bc24d35ab1cb84ec7",
@@ -305,8 +317,8 @@
       "bytes": 19161
     },
     "wiki_editor.js": {
-      "sha256": "5747c55d03a0f5550e0f5df11fefdb9c0f9d3ae950165ebdfbc877ef3ddd0dfd",
-      "bytes": 91253
+      "sha256": "15ad71013c495255ce747c5bead1e0a4516bdc9ed833bf68af54efbf142254b3",
+      "bytes": 91339
     },
     "wiki_namu_visual.js": {
       "sha256": "a6ee7d08151398a4de69268f34ee40b21d7ead3c7b840cf4202575447b2b19b3",
@@ -349,6 +361,7 @@
     "8610b17d42a9fa6478a91be1d73f46db8e2dff20",
     "7c92f9b200ca91ac249b4dd1936e7aca6030ea4f",
     "f9468246927e1e04b7c71eaa9ab9d8049ca69053",
-    "17a185f325505bc5a5c3d651a5bc03b0cd23b70f"
+    "17a185f325505bc5a5c3d651a5bc03b0cd23b70f",
+    "edb7b629c225a8534a8f22f04deb35d881133f9b"
   ]
 }
