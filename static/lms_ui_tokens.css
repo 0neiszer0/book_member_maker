@@ -505,9 +505,9 @@ a.ui-kpi-card:hover {
   line-height: 1.45;
 }
 
-.lms-toast.is-info { border-left: 4px solid var(--ui-ink-subtle); }
-.lms-toast.is-success { border-left: 4px solid #256d44; }
-.lms-toast.is-error { border-left: 4px solid var(--ui-accent); }
+.lms-toast.is-info { border: 1px solid #c7cdd1; background: #ffffff; }
+.lms-toast.is-success { border: 1px solid #9ad1b3; background: #f3faf6; }
+.lms-toast.is-error { border: 1px solid #e5a6a9; background: #fff5f5; }
 
 .lms-toast-msg { flex: 1 1 auto; min-width: 0;white-space:pre-line;word-break:keep-all}
 

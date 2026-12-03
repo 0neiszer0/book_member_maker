@@ -30,9 +30,9 @@
   const FALLBACK_CSS = [
     '.lms-toast-stack{position:fixed;z-index:2147483000;top:16px;right:16px;left:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:420px;margin-left:auto;pointer-events:none}',
     '.lms-toast{pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:36px;max-width:100%;padding:8px 10px 8px 14px;background:#fff;border:1px solid #d8dcdf;border-radius:6px;box-shadow:0 6px 20px rgba(45,59,69,.18);color:#2d3b45;font-size:14px;line-height:1.45}',
-    '.lms-toast.is-info{border-left:4px solid #626e77}',
-    '.lms-toast.is-success{border-left:4px solid #256d44}',
-    '.lms-toast.is-error{border-left:4px solid #d20f17}',
+    '.lms-toast.is-info{border:1px solid #c7cdd1;background:#ffffff}',
+    '.lms-toast.is-success{border:1px solid #9ad1b3;background:#f3faf6}',
+    '.lms-toast.is-error{border:1px solid #e5a6a9;background:#fff5f5}',
     '.lms-toast-msg{flex:1 1 auto;min-width:0;white-space:pre-line;word-break:keep-all}',
     '.lms-toast-undo,.lms-toast-close{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:2px 10px;border:0;border-radius:4px;background:transparent;color:#d20f17;font:inherit;font-size:13px;font-weight:700;cursor:pointer}',
     '.lms-toast-undo:hover{background:#fff5f5}',
