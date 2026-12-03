@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#d20f17">
+<meta name="app-layout" content="offline">
+<title>오프라인 · 책 먹는 호반우</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; background: #faf8f2; color: #2d3b45; font: 16px/1.65 system-ui, "Noto Sans KR", sans-serif; word-break: keep-all; }
+  main { max-width: 420px; text-align: center; }
+  h1 { margin: 0 0 12px; font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
+  p { margin: 0 0 24px; color: #56616a; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  button, a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 20px; border-radius: 6px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  button { background: #d20f17; border: 1px solid #d20f17; color: #fff; }
+  a { background: #fff; border: 1px solid #b4a69e; color: #2d3b45; }
+</style>
+</head>
+<body>
+<main>
+  <h1>오프라인 상태입니다</h1>
+  <p>오프라인 상태입니다. 네트워크 연결을 확인한 뒤 다시 시도해주세요.</p>
+  <div class="actions">
+    <button type="button" onclick="location.reload()">다시 시도</button>
+    <a href="/">홈으로 이동</a>
+  </div>
+</main>
+</body>
+</html>

@@ -71,6 +71,7 @@
         <!-- 매트릭스 -->
         <div class="ops-panel rounded-lg p-3 overflow-auto" style="max-height:75vh;">
             {% if weeks %}
+            <div class="ui-table-scroll" role="region" aria-label="전체 출석 매트릭스" tabindex="0">
             <table class="matrix-table">
                 <thead>
                     <tr>
@@ -107,6 +108,7 @@
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
             {% else %}
             <p class="text-center py-8 muted">선택한 기간에 세미나 기록이 없습니다.</p>
             {% endif %}

@@ -14,13 +14,13 @@
 {% block content %}
 <section class="eg-header"><div class="eg-kicker">{% if form_kind == 'seminar_review' %}세미나 후기{% elif form_kind == 'brick_application' %}벽돌책 모집{% else %}벽돌책 후기{% endif %}</div><h1>{{ page_title }}</h1><p class="eg-lead">{{ page_lead }}</p>{% if form_row.instructions %}<div class="eg-instructions">{{ form_row.instructions }}</div>{% endif %}</section>
 {% if book %}
-<div class="eg-panel eg-book eg-book-summary">{% if book.cover_path %}<img class="eg-cover" src="{{ engagement_image_url(book.cover_path) }}" alt="{{ book.title }} 표지">{% else %}<div class="eg-cover"></div>{% endif %}<div><h2>{{ book.title }}</h2><p class="eg-muted">{{ book.author }}</p><a class="eg-arrow" href="{{ book.kyobo_url }}" target="_blank" rel="noopener noreferrer">교보문고에서 보기 ↗</a></div></div>
+<div class="eg-panel eg-book eg-book-summary">{% if book.cover_path %}<img class="eg-cover" src="{{ engagement_image_url(book.cover_path) }}" alt="{{ book.title }} 표지" width="80" height="108">{% else %}<div class="eg-cover"></div>{% endif %}<div><h2>{{ book.title }}</h2><p class="eg-muted">{{ book.author }}</p><a class="eg-arrow" href="{{ book.kyobo_url }}" target="_blank" rel="noopener noreferrer">교보문고에서 보기 ↗</a></div></div>
 {% endif %}
 {% if form_kind == 'seminar_review' and guest_done %}
 {% set login_url = review_signup_url(request.path) %}
 <section class="eg-panel eg-form" aria-live="polite">
   <div class="eg-receipt-banner"><span class="eg-receipt-pill">✓ 제출 완료</span><h2>세미나 후기를 {{ '수정했습니다' if guest_updated else '제출했습니다' }}.</h2></div>
-  <h2>내가 제출한 후기</h2><div class="eg-receipt-field"><strong>{{ submitted_review.author_name }}</strong><p>{{ submitted_review.review_content }}</p>{% if submitted_review.image_url %}<img class="eg-receipt-image" src="{{ submitted_review.image_url }}" alt="첨부 사진">{% endif %}</div>
+  <h2>내가 제출한 후기</h2><div class="eg-receipt-field"><strong>{{ submitted_review.author_name }}</strong><p>{{ submitted_review.review_content }}</p>{% if submitted_review.image_url %}<img class="eg-receipt-image" src="{{ submitted_review.image_url }}" alt="첨부 사진" width="480" height="360">{% endif %}</div>
   {% if email_done %}<p class="eg-help">나중에 후기를 수정할 때는 학교 메일 6자리 인증번호로 간편하게 불러올 수 있어요.</p>{% endif %}
   <div class="eg-identity"><strong>후기는 로그인하거나 제출 시 입력한 학교 메일의 6자리 인증번호로 수정할 수 있어요.</strong></div>
   <a class="lms-button lms-button-primary" href="{{ login_url }}">가입하고 내 후기 모아보기</a>
@@ -32,7 +32,7 @@
   <h2>내가 제출한 내용</h2>
   {% if form_kind == 'seminar_review' %}{% set fields = [('review_content','후기 본문')] %}{% elif form_kind == 'brick_application' %}{% set fields = [('motivation','지원 동기'),('availability','가능한 일정'),('note','운영진에게 남길 말')] %}{% else %}{% set fields = [('memorable_point','기억에 남은 내용'),('free_text','그 밖의 후기')] %}{% endif %}
   {% for key, label in fields %}{% if existing.get(key) %}<div class="eg-receipt-field"><strong>{{ label }}</strong><p>{{ existing[key] }}</p></div>{% endif %}{% endfor %}
-  {% if existing.image_url %}<img class="eg-receipt-image" src="{{ existing.image_url }}" alt="첨부 사진">{% endif %}
+  {% if existing.image_url %}<img class="eg-receipt-image" src="{{ existing.image_url }}" alt="첨부 사진" width="480" height="360">{% endif %}
   <div class="eg-actions">{% if is_open %}<button type="button" id="eg-edit-btn" class="lms-button lms-button-primary">제출한 내용 수정하기</button>{% endif %}<a class="lms-button" href="{{ url_for('engagement_now') }}">지금 참여하기로 돌아가기</a></div>
 </section>{% endif %}
 <form id="eg-edit-form" class="eg-panel eg-form" method="post" enctype="multipart/form-data" {% if existing and not request.form %}hidden{% endif %}>
@@ -56,7 +56,7 @@
     <label>기억에 남은 내용<textarea class="eg-textarea" name="memorable_point" maxlength="5000" required {% if not is_open %}disabled{% endif %}>{{ request.form.get('memorable_point', existing.memorable_point if existing else '') }}</textarea></label>
     <label>그 밖의 후기 <span class="eg-help">선택</span><textarea class="eg-textarea" name="free_text" maxlength="10000" {% if not is_open %}disabled{% endif %}>{{ request.form.get('free_text', existing.free_text if existing else '') }}</textarea></label>
   {% endif %}
-  {% if form_kind == 'seminar_review' %}<label>사진 첨부 (선택)<input class="eg-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif" {% if not is_open %}disabled{% endif %}><span class="eg-help">세미나 현장이나 책 사진 등을 함께 올릴 수 있습니다. 새 사진을 선택하지 않으면 기존 사진을 유지합니다.</span></label>{% if existing and existing.image_url %}<img src="{{ existing.image_url }}" alt="현재 첨부 사진" style="max-width:100%;max-height:300px;object-fit:contain">{% endif %}{% endif %}
+  {% if form_kind == 'seminar_review' %}<label>사진 첨부 (선택)<input class="eg-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif" {% if not is_open %}disabled{% endif %}><span class="eg-help">세미나 현장이나 책 사진 등을 함께 올릴 수 있습니다. 새 사진을 선택하지 않으면 기존 사진을 유지합니다.</span></label>{% if existing and existing.image_url %}<img src="{{ existing.image_url }}" alt="현재 첨부 사진" width="480" height="360" style="max-width:100%;max-height:300px;object-fit:contain">{% endif %}{% endif %}
   {% if form_kind == 'brick_review' %}<label>사진 <span class="eg-help">선택</span><input class="eg-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" {% if not is_open %}disabled{% endif %}><span class="eg-help">JPG, PNG, WEBP · 최대 5MB</span></label>{% endif %}
   {% if existing %}<button type="button" id="eg-cancel-edit" class="lms-button">취소</button>{% endif %}
   {% if is_open %}<button class="lms-button lms-button-primary" type="submit">{% if existing %}수정 내용 저장{% else %}제출하기{% endif %}</button>{% endif %}

@@ -36,3 +36,4 @@
 .wiki-prose td,.wiki-prose th{padding:10px}
 .wiki-editor textarea{min-height:360px;font-size:16px!important;line-height:1.65!important}.wiki-history{min-width:540px}
 }
+@media (pointer: coarse), (max-width: 1024px){.wiki-search input{font-size:16px!important}.wiki-editor textarea{font-size:16px!important}}

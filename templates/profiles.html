@@ -9,7 +9,7 @@
   <ul class="lms-member-profiles">
     {% for member in all_members %}
     <li><a class="lms-member-profile-link" href="{{ url_for('profile_detail_page', member_id=member.id) }}">
-      {% if member.profile_pic %}<img src="{{ member.profile_pic }}" alt="" loading="lazy" decoding="async" class="lms-member-avatar">{% else %}<span class="lms-member-avatar" aria-hidden="true">{{ (member.name or '회')[0] }}</span>{% endif %}
+      {% if member.profile_pic %}<img src="{{ member.profile_pic }}" alt="" loading="lazy" decoding="async" width="64" height="64" class="lms-member-avatar">{% else %}<span class="lms-member-avatar" aria-hidden="true">{{ (member.name or '회')[0] }}</span>{% endif %}
       <div><h2>{{ member.name }}</h2><p class="lms-member-muted">{{ member.profile_intro or '한 줄 소개가 없습니다.' }}</p></div>
     </a></li>
     {% else %}<li class="lms-empty">등록된 멤버 프로필이 없습니다.</li>{% endfor %}

@@ -1,5 +1,5 @@
 .arc-shell{max-width:1080px}
-.arc-hero{padding:20px 24px;border:1px solid #d8dcdf;background:#fafafa;border-radius:4px;margin-bottom:24px;border-top:3px solid #d20f17}
+.arc-hero{padding:20px 24px;border:1px solid #d8d0c5;background:#fdfbf6;border-radius:4px;margin-bottom:24px}
 .arc-hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .arc-hero h1{margin:0 0 8px;font-size:26px;line-height:1.35;color:#2d3b45}
 .arc-lead{margin:0;color:#4c5860;font-size:15px;line-height:1.65;max-width:740px}

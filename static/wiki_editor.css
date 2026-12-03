@@ -73,7 +73,7 @@
 #wiki-table footer, #wiki-link footer, #wiki-picker footer { justify-content: flex-end; margin-top: 16px; }
 .table-tools { margin: 12px 0; }
 .table-tools label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
-.table-scroll { width: 100%; overflow: auto; }
+.table-scroll { width: 100%; max-width: 100%; overflow-x: auto; overflow-y: auto; }
 #wiki-grid { width: 100%; table-layout: fixed; border-collapse: collapse; }
 #wiki-grid th, #wiki-grid td { padding: 0; border: 1px solid #bcc8ce; }
 #wiki-grid th { position: relative; background: #eff3f5; padding: 7px 3px; font-size: 12px; }
@@ -240,3 +240,4 @@ html.wiki-js #wiki-workspace[data-mode="raw"] #wiki-content { display: block; }
 #wiki-visual:empty::before { content: '편집 화면을 여는 중…'; display: block; padding: 24px 28px; color: #6b7780; font-size: 14px; }
 #wiki-ribbon, .wiki-visual-editor { max-width: 100%; }
 #wiki-ribbon { box-sizing: border-box; }
+@media (pointer: coarse), (max-width: 1024px) { #wiki-style, #wiki-color, #wiki-table select, #wiki-table textarea, #wiki-link input { font-size: 16px; } }

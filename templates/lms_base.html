@@ -27,6 +27,18 @@
 {% block content %}{% endblock %}</main>
 {% if lms_aside %}<aside class="lms-right-panel">{% block aside %}{% endblock %}</aside>{% endif %}
 </div></div>
+{% if not lms_isolated_auth|default(false) %}{% set ep = request.endpoint or '' %}<nav class="lms-bottom-nav" aria-label="모바일 하단 메뉴">
+{% if session.user_role %}<a href="{{ url_for('main_index') }}"{% if ep == 'main_index' %} aria-current="page"{% endif %}>{{ icon('dashboard', 22) }}<span>홈</span></a>
+<a href="{{ url_for('seminars') }}"{% if ep in ['seminars','view_shared_topics','my_term_attendance','member_topic_reader','member_pre_seminar','member_pre_seminar_book','my_seminar_archive','topic_document_setup'] or ep.startswith('boards.') or scoped_term|default(none) %} aria-current="page"{% endif %}>{{ icon('book', 22) }}<span>강의실</span></a>
+<a href="{{ url_for('lms_calendar') }}"{% if ep in ['lms_calendar','club_room'] %} aria-current="page"{% endif %}>{{ icon('calendar', 22) }}<span>캘린더</span></a>
+<button type="button" data-lms-panel="lms-notifications" aria-controls="lms-notifications" aria-expanded="false">{{ icon('bell', 22) }}<span>알림</span><small data-notification-badge hidden></small></button>
+<button type="button" data-lms-menu aria-expanded="false">{{ icon('menu', 22) }}<span>전체</span></button>
+{% else %}<a href="{{ url_for('main_index') }}"{% if ep == 'main_index' %} aria-current="page"{% endif %}>{{ icon('dashboard', 22) }}<span>홈</span></a>
+<a href="{{ url_for('engagement_now') }}"{% if ep == 'engagement_now' %} aria-current="page"{% endif %}>{{ icon('inbox', 22) }}<span>참여</span></a>
+<a href="{{ url_for('lms_calendar') }}"{% if ep in ['lms_calendar','club_room'] %} aria-current="page"{% endif %}>{{ icon('calendar', 22) }}<span>캘린더</span></a>
+<a href="{{ url_for('public_archive') }}"{% if ep in ['public_archive','public_archive_book'] %} aria-current="page"{% endif %}>{{ icon('folder', 22) }}<span>아카이브</span></a>
+<button type="button" data-lms-menu aria-expanded="false">{{ icon('menu', 22) }}<span>전체</span></button>{% endif %}
+</nav>{% endif %}
 {% if not lms_isolated_auth|default(false) %}{% include '_lms_feedback.html' %}
 {% if session.user_role %}
 {% set _notice_board = notice_board|default(none) %}

@@ -125,6 +125,11 @@ class CurrentUiContractsTest(unittest.TestCase):
                     # The external landing page ships its own self-contained stylesheet.
                     self.assertIn("filename='public_landing.css'", head, template.name)
                     self.assertIn('name="color-scheme" content="light"', head, template.name)
+                elif 'name="app-layout" content="offline"' in head:
+                    # The offline shell is fully self-contained: no external CSS/font/JS.
+                    self.assertIn('name="color-scheme" content="light"', head, template.name)
+                    self.assertNotIn("rel=\"stylesheet\"", head, template.name)
+                    self.assertNotIn("<script", head, template.name)
                 else:
                     self.assertIn("{% include '_app_theme_head.html' %}", head, template.name)
 

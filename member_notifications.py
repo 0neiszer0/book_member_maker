@@ -5,7 +5,7 @@ import hmac
 import os
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
-from flask import abort, jsonify, render_template, request, session, make_response, send_from_directory, url_for
+from flask import abort, jsonify, render_template, request, session, make_response, url_for
 from cryptography.hazmat.primitives.asymmetric import ec
 from lms_learning import historical_courses
 from db_read import all_rows
@@ -134,8 +134,11 @@ def init_member_notifications(app, get_db, login_required):
     @app.get('/manifest.webmanifest')
     def push_manifest():
         return jsonify(
+            id='/',
             name='책 먹는 호반우',
             short_name='책반우',
+            description='경북대학교 중앙 독서동아리 책 먹는 호반우',
+            lang='ko',
             start_url='/',
             scope='/',
             display='standalone',
@@ -155,13 +158,37 @@ def init_member_notifications(app, get_db, login_required):
                     'purpose': 'any maskable',
                 },
             ],
+            shortcuts=[
+                {'name': '세미나 강의실', 'url': '/seminars'},
+                {'name': '동방·캘린더', 'url': '/calendar'},
+                {'name': '세미나 전 자료', 'url': '/pre-seminar'},
+                {'name': '역대 아카이브', 'url': '/archive'},
+            ],
         )
 
     @app.get('/push-worker.js')
     def push_service_worker():
-        response = make_response(send_from_directory(app.root_path, 'push-worker.js', mimetype='application/javascript'))
-        response.headers['Cache-Control'] = 'no-store'
+        path = os.path.join(app.root_path, 'push-worker.js')
+        with open(path, 'rb') as fh:
+            body = fh.read()
+        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+        if request.headers.get('If-None-Match') == etag:
+            response = make_response('')
+            response.status_code = 304
+            response.headers['Cache-Control'] = 'no-cache'
+            response.headers['Service-Worker-Allowed'] = '/'
+            return response
+        response = make_response(body)
+        response.mimetype = 'application/javascript'
+        response.headers['ETag'] = etag
+        response.headers['Cache-Control'] = 'no-cache'
         response.headers['Service-Worker-Allowed'] = '/'
+        return response
+
+    @app.get('/offline')
+    def offline_page():
+        response = make_response(render_template('offline.html'))
+        response.headers['Cache-Control'] = 'public, max-age=300'
         return response
 
     def past_courses_for_current_member():

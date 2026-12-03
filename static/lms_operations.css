@@ -427,3 +427,4 @@
 .lms-operations .op-completed-list{padding:4px 0 16px}
 .lms-operations .op-week-completed{opacity:.92}
 .lms-operations .op-pill-done{border-radius:999px;padding:4px 12px;white-space:nowrap;font-size:12px;font-weight:700;background:#ecf7f0;border-color:#a9d9bd;color:#256d44}
+@media (pointer: coarse), (max-width: 1024px){.lms-operations :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select,textarea){font-size:16px}}

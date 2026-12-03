@@ -145,7 +145,7 @@ class OverviewRouteTests(unittest.TestCase):
         html = response.get_data(as_text=True)
         for path in ('/archive', '/login'):
             self.assertIn('href="' + path + '"', html)
-        for retired_path in ('/club-room', '/calendar'):
+        for retired_path in ('/calendar',):
             self.assertNotIn('href="' + retired_path + '"', html)
         for private_path in ('/admin/dashboard', '/mypage', '/seminars', '/applicant-result/'):
             self.assertNotIn('href="' + private_path, html)

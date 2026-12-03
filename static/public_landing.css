@@ -30,7 +30,7 @@ dd small { font: 1rem system-ui; margin-left: .3rem; }
 .landing-main h2 { font-size: clamp(1.5rem,4vw,2.3rem); }
 .books, .programs { display: grid; gap: 1rem; margin-bottom: 3.6rem; }
 .books { grid-template-columns: repeat(3,1fr); }
-.books a { display: block; background: #fff; padding: 1.25rem; border-left: 3px solid #d20f17; }
+.books a { display: block; background: #fff; padding: 1.25rem; border-left: 3px solid #d20f17; border-radius: 0; }
 .landing-main h3 { font-size: 1.22rem; margin: .6rem 0; }
 .programs { grid-template-columns: 1fr 1fr; }
 .programs article { border-top: 1px solid #d6cdc2; padding: .8rem 0; }
@@ -68,12 +68,18 @@ body.public-shell .arc-stat { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 767px) {
   body.public-shell .arc-search-form input[type="search"] { width: 100%; font-size: 16px; }
-  .mast nav a, body.public-shell .arc-tab { min-height: 40px; display: inline-flex; align-items: center; }
+  .mast nav a, .actions a, body.public-shell .arc-tab, body.public-shell .lms-button { min-height: 44px; display: inline-flex; align-items: center; }
+  .mast nav { gap: .5rem 1rem; }
 }
 
 @media (max-width: 680px) {
   .mast, .mast nav, footer nav { gap: .7rem; }
   .intro, .books, .programs { grid-template-columns: 1fr; }
   .mast nav { width: 100%; margin-left: 0; justify-content: space-between; }
+}
+@media (pointer: coarse), (max-width: 1024px) {
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]), select, textarea) {
+    font-size: max(16px, 1rem);
+  }
 }
 @view-transition{navigation:auto}

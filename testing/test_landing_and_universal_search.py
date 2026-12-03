@@ -64,7 +64,7 @@ class LandingAndSearchTests(unittest.TestCase):
         self.assertIsNone(dom.select_one(".actions a[href='/login']"))
         self.assertTrue(dom.select_one(".actions a[href='/archive']"))
         for forbidden in ("notion.site", "동아리 소개(외부)", "shared_topics", "/topics/", "발제문 작성",
-                          'id="lms-global"', "202600001", "지금 해야 할 일", "공개 캘린더", "동아리방", "이용안내"):
+                          'id="lms-global"', "202600001", "지금 해야 할 일", "공개 캘린더", "이용안내"):
             self.assertNotIn(forbidden, guest)
         for title in ("필담", "미식회", "벽돌책"):
             self.assertIn(title, guest)

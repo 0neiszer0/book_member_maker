@@ -4,7 +4,7 @@
 {% if request.args.get("submitted") == "1" %}<div class="eg-receipt-banner" role="status"><span class="eg-receipt-pill">✓ 등록 완료</span><h2>도서 제안이 정상적으로 등록되었습니다.</h2><p>아래에서 내가 제안한 내용을 확인할 수 있습니다.</p></div>{% endif %}
 <section class="eg-panel">
   <div class="eg-book">
-    {% if book.cover_path %}<img class="eg-cover" src="{{ engagement_image_url(book.cover_path) }}" alt="{{ book.title }} 표지">{% else %}<div class="eg-cover"></div>{% endif %}
+    {% if book.cover_path %}<img class="eg-cover" src="{{ engagement_image_url(book.cover_path) }}" alt="{{ book.title }} 표지" width="80" height="108">{% else %}<div class="eg-cover"></div>{% endif %}
     <div><span class="eg-chip">{{ suggestion.status }}</span><h1 style="margin:.6rem 0 .3rem">{{ book.title }}</h1><p class="eg-muted" style="margin:0">{{ book.author }}</p><a class="eg-arrow" href="{{ book.kyobo_url }}" target="_blank" rel="noopener noreferrer">교보문고에서 보기 ↗</a></div>
   </div>
   <hr class="eg-divider"><p style="white-space:pre-wrap;line-height:1.75">{{ suggestion.note }}</p>

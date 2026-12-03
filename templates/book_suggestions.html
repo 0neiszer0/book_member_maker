@@ -6,7 +6,7 @@
 {% for item in suggestions %}
 <a class="eg-suggestion-row" href="{{ url_for('book_suggestion_detail', suggestion_id=item.id) }}">
   <div class="eg-book">
-    {% if item.book.cover_path %}<img class="eg-cover" src="{{ engagement_image_url(item.book.cover_path) }}" alt="{{ item.book.title }} 표지" loading="lazy" decoding="async">{% else %}<div class="eg-cover"></div>{% endif %}
+    {% if item.book.cover_path %}<img class="eg-cover" src="{{ engagement_image_url(item.book.cover_path) }}" alt="{{ item.book.title }} 표지" width="80" height="108" loading="lazy" decoding="async">{% else %}<div class="eg-cover"></div>{% endif %}
     <div><span class="eg-chip">{% if 'brick_book' in item.targets %}벽돌책{% endif %}{% if 'curriculum' in item.targets %}{% if 'brick_book' in item.targets %} · {% endif %}커리큘럼{% endif %}</span><h2>{{ item.book.title }}</h2><div class="eg-muted">{{ item.book.author }}</div><p class="eg-suggestion-note">{{ item.note[:160] }}{% if item.note|length > 160 %}…{% endif %}</p></div>
   </div>
   <span class="eg-row-action">같이 읽고 싶어요 {{ item.support_count }}명 →</span>

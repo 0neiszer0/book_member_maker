@@ -106,7 +106,8 @@ body.lms-page .auth-card .knu-email-group input:not([type=checkbox]):not([type=r
 .auth-details summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-size:14px;line-height:21px;font-weight:700}
 .lms-page .auth-details-note{margin:12px 0 0}
 .auth-back{display:block;margin-top:20px;font-size:14px;line-height:21px}
-@media(max-width:560px){.auth-card{padding:24px 20px}.auth-section{padding:16px}.auth-grid{grid-template-columns:1fr}.lms-page .auth-code-boxes .auth-code-box{height:46px;font-size:20px}body.lms-page input.auth-input:not([type=checkbox]):not([type=radio]):not([type=hidden]),body.lms-page .auth-card .knu-email-group input:not([type=checkbox]):not([type=radio]):not([type=hidden]){font-size:16px}body.lms-isolated-auth[data-lms-page="auth"] .auth-stage{justify-content:flex-start;padding:28px 16px 40px}}
+@media(max-width:560px){.auth-card{padding:24px 20px}.auth-section{padding:16px}.auth-grid{grid-template-columns:1fr}.lms-page .auth-code-boxes .auth-code-box{height:46px;font-size:20px}body.lms-isolated-auth[data-lms-page="auth"] .auth-stage{justify-content:flex-start;padding:28px 16px 40px}}
+@media (pointer: coarse), (max-width: 1024px){body.lms-page input.auth-input:not([type=checkbox]):not([type=radio]):not([type=hidden]),body.lms-page .auth-card .knu-email-group input:not([type=checkbox]):not([type=radio]):not([type=hidden]){font-size:16px}}
 @media(prefers-reduced-motion:reduce){.lms-page .auth-btn{transition:none}}
 
 .lms-result-portal{max-width:620px}

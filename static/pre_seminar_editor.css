@@ -274,3 +274,4 @@
   .pse-mb-del{color:#a80b12}
 }
 @media(prefers-reduced-motion:reduce){.pse-chev::before,.pse-gut,.pse-tt{transition:none}}
+@media (pointer: coarse), (max-width: 1024px){.lms-page .pse-inline .pse-props .pse-pin.pse-pin{font-size:16px}.pse-lang{font-size:16px}.lms-page .pse-root .pse-fmt .pse-link-input.pse-link-input{font-size:16px}.pse-root .pse-raw{font-size:16px}}

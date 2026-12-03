@@ -24,7 +24,7 @@
       <article class="review-entry">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-2"><strong>{{ review.author_label or (review.member.name if review.member is defined and review.member else none) or review.author_name or '회원 정보 없음' }}</strong><span class="text-xs muted">{{ (review.updated_at or review.created_at or '')[:10] }}</span></div>
         <p class="review-content">{{ review.review_content }}</p>
-        {% if review.image_url %}<a class="op-review-photo-link" href="{{ review.image_url }}" target="_blank" rel="noopener"><img src="{{ review.image_url }}" alt="후기 첨부 사진" class="op-review-photo" loading="lazy"></a>{% endif %}
+        {% if review.image_url %}<a class="op-review-photo-link" href="{{ review.image_url }}" target="_blank" rel="noopener"><img src="{{ review.image_url }}" alt="후기 첨부 사진" class="op-review-photo" width="240" height="160" loading="lazy"></a>{% endif %}
       </article>
       {% else %}<p class="text-sm muted">아직 제출된 후기가 없습니다.</p>{% endfor %}
     </div>

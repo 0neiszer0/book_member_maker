@@ -91,7 +91,7 @@
 .lms-qs-item[aria-selected="true"],
 .lms-qs-item.is-active{
   background:#fef2f2;
-  box-shadow:inset 3px 0 0 #d20f17;
+  box-shadow:inset 0 0 0 1px #e7b5b7;
 }
 .lms-qs-item[aria-selected="true"] .lms-qs-item-title,
 .lms-qs-item.is-active .lms-qs-item-title{

@@ -159,6 +159,7 @@ class Wave3CtaAndMembersUiTest(unittest.TestCase):
         self.assertEqual(nav_links, [
             ("역대 아카이브", "/archive"),
             ("세미나 전 자료", "/pre-seminar"),
+            ("동아리방·일정", "/club-room"),
             ("로그인", "/login"),
         ])
 
@@ -167,7 +168,7 @@ class Wave3CtaAndMembersUiTest(unittest.TestCase):
         self.assertIsNotNone(dom.select_one(".actions a[href='/archive']"))
         self.assertIsNone(dom.select_one(".actions a[href='/login']"))
 
-        for removed in ("공개 캘린더", "동아리방", "이용안내"):
+        for removed in ("공개 캘린더", "이용안내"):
             self.assertNotIn(removed, html)
 
     def test_global_cta_hierarchy_css_and_pages(self):

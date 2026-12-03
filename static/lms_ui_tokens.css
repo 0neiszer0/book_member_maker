@@ -285,6 +285,14 @@ body.lms-page {
   color: #9a4d00;
 }
 
+/* Responsive horizontal-scroll wrapper for wide data tables. */
+.ui-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Unified KPI grid */
 .ui-kpi-grid {
   display: grid;
@@ -455,6 +463,12 @@ a.ui-kpi-card:hover {
   }
   .ui-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (pointer: coarse), (max-width: 1024px) {
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]), select, textarea),
+  body.lms-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]), select, textarea) {
+    font-size: max(16px, 1rem);
   }
 }
 @view-transition{navigation:auto}

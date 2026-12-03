@@ -23,10 +23,10 @@
       <p class="ui-page-subtitle">학기를 생성하고 학기별 활동·휴식 명단과 임원 배치를 관리합니다. 회차·도서·출석 확인은 각 학기의 ‘세미나 운영’으로 이동합니다.</p>
     </div>
   </header>
-  <table class="lms-term-list"><thead><tr><th scope="col">학기</th><th scope="col">기간</th><th scope="col">바로가기</th></tr></thead><tbody>
+  <div class="ui-table-scroll" role="region" aria-label="학기 목록" tabindex="0"><table class="lms-term-list"><thead><tr><th scope="col">학기</th><th scope="col">기간</th><th scope="col">바로가기</th></tr></thead><tbody>
   {% for item in terms %}<tr><td><strong>{{ item.name }}</strong>{% if item.is_active %} <span class="lms-small">진행 중</span>{% endif %}</td><td class="lms-small">{{ item.start_date }} ~ {{ item.end_date }}</td><td><a href="{{ url_for('admin_term_members', term_id=item.id) }}">명단·임원 관리</a><a href="{{ url_for('admin_seminars', term_id=item.id) }}">세미나 운영</a><a href="{{ url_for('seminars', term_id=item.id) }}">강의실</a></td></tr>
   {% else %}<tr><td colspan="3">아직 학기가 없습니다. 아래에서 새 학기를 만들어주세요.</td></tr>{% endfor %}
-  </tbody></table>{% endif %}
+  </tbody></table></div>{% endif %}
   {% if not term_scope and session.user_role in ["admin","officer"] %}
   <details class="attendance-panel" {% if not terms %}open{% endif %}><summary>새 학기 만들기</summary><p>첫·마지막 세미나 날짜를 정하면 본 세미나 일정이 생성되고, 직전 활동 명단도 자동으로 들어옵니다.</p><form id="new-term" class="term-form"><label>연도<input name="year" type="number" min="2020" max="2100" required></label><label>학기<select name="season"><option>1학기</option><option>여름학기</option><option>2학기</option><option>겨울학기</option></select></label><label>첫 세미나 날짜<input name="start_date" type="date" required></label><label>마지막 세미나 날짜<input name="end_date" type="date" required></label><button type="submit">새 학기 생성</button></form><p id="new-term-status" role="status"></p></details>
   {% endif %}

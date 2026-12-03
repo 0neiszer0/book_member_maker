@@ -13,7 +13,7 @@ remembered login rolling).
 from flask import request
 from flask.sessions import SecureCookieSessionInterface
 
-QUIET_ENDPOINTS = frozenset({'static', 'push_service_worker', 'push_manifest', 'storage_image'})
+QUIET_ENDPOINTS = frozenset({'static', 'push_service_worker', 'push_manifest', 'storage_image', 'offline_page'})
 QUIET_PREFIXES = ('/api/', '/static/', '/media/')
 
 

@@ -8,7 +8,7 @@
   <header class="lms-member-heading"><h1>{{ member.name }}님의 프로필</h1><a href="{{ url_for('profiles_page') }}" class="lms-button">전체 목록으로</a></header>
   <section class="lms-member-section" aria-label="프로필">
     <div class="lms-member-profile-heading">
-      {% if member.profile_pic %}<img src="{{ member.profile_pic }}" alt="" decoding="async" class="lms-member-avatar">{% else %}<span class="lms-member-avatar" aria-hidden="true">{{ (member.name or '회')[0] }}</span>{% endif %}
+      {% if member.profile_pic %}<img src="{{ member.profile_pic }}" alt="" decoding="async" width="64" height="64" class="lms-member-avatar">{% else %}<span class="lms-member-avatar" aria-hidden="true">{{ (member.name or '회')[0] }}</span>{% endif %}
       <h2>{{ member.name }}</h2>
       {% if member.id == session.user_id %}<div class="lms-member-actions">
         <button type="button" id="edit-btn" class="lms-button">편집</button>

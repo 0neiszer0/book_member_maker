@@ -225,7 +225,7 @@ def add_default_social_preview(response):
     # Public and legacy pages do not always include the shared header. Load
     # the current theme last so their page-local old palette cannot leak out.
     uses_lms_layout = any(f'<meta name="app-layout" content="{layout}">' in page
-                          for layout in ('canvas', 'public-landing'))
+                          for layout in ('canvas', 'public-landing', 'offline'))
     theme_href = url_for("static", filename="theme.css")
     if not uses_lms_layout and 'data-wood-theme="1"' not in page and theme_href not in page:
         theme_link = f'\n  <link rel="stylesheet" href="{theme_href}" data-wood-theme="1">\n'

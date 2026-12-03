@@ -25,7 +25,7 @@
     <textarea id="post-content" name="content" maxlength="50000" required rows="14" class="lms-board-input">{{ request.form.get('content', post.content if post else '') }}</textarea>
     <small id="post-count" role="status">본문 최대 50,000자</small>
     <div id="image-drop" class="lms-board-drop"><label for="images"><strong>사진 첨부</strong></label><span class="lms-board-upload-help">파일 선택·끌어 놓기·붙여넣기 · 최대 5개 · 파일당 10MB<br>사진은 용량을 줄여 저장하며, GIF는 첫 장면으로 표시합니다.</span><input id="images" type="file" name="images" accept="image/jpeg,image/png,image/webp,image/gif" multiple data-existing="{{ attachments|default([])|length }}"></div>
-    {% if attachments %}<p class="lms-small">기존 사진 {{ attachments|length }}개 (유지됩니다)</p><div class="lms-board-previews">{% for item in attachments %}<img class="lms-board-thumbnail" src="{{ item.signed_url }}" alt="{{ item.original_name }}">{% endfor %}</div>{% endif %}
+    {% if attachments %}<p class="lms-small">기존 사진 {{ attachments|length }}개 (유지됩니다)</p><div class="lms-board-previews">{% for item in attachments %}<img class="lms-board-thumbnail" src="{{ item.signed_url }}" alt="{{ item.original_name }}" width="128" height="96">{% endfor %}</div>{% endif %}
     <p id="image-error" role="alert"></p><div id="preview" class="lms-board-previews"></div>
     <div class="lms-board-actions"><a href="{{ board_url('boards.board_list', slug=board.slug) }}" class="lms-button">취소</a><button class="lms-button lms-button-primary">저장</button></div>
 </form>

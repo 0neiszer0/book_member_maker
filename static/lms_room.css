@@ -66,7 +66,7 @@
 .cr-mail-form{margin-bottom:12px}
 .cr-lookup-row{display:flex;gap:8px}
 .cr-lookup-row input{flex:1;width:0}
-.cr-shell input,.cr-dialog input:not([type=hidden]),.cr-dialog select,.cr-dialog textarea{border:1px solid #c7cdd1;border-radius:6px;padding:9px 12px;font:inherit;font-size:15px;background:#fff;color:#2d3b45}
+.cr-shell input,.cr-dialog input:not([type=hidden]),.cr-dialog select,.cr-dialog textarea{border:1px solid #c7cdd1;border-radius:6px;padding:9px 12px;font:inherit;font-size:16px;background:#fff;color:#2d3b45}
 .cr-lookup-row button{flex-shrink:0}
 .cr-legacy{margin-top:16px;border-top:1px dashed #d8dcdf;padding-top:8px}
 .cr-legacy summary{cursor:pointer;font-size:13px;color:#5c6870;padding:8px 0}

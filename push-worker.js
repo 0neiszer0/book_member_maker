@@ -19,3 +19,52 @@ self.addEventListener('notificationclick', event => {
     if(target){await target.navigate(url.href);await target.focus();}else await clients.openWindow(url.href);
   })());
 });
+
+// Offline shell + immutable asset cache. Single service worker at /push-worker.js (scope '/').
+const CACHE_NAME = 'knu-read-static-v1';
+const OFFLINE_URL = '/offline';
+const IMMUTABLE_STATIC_RE = /^\/static\/_v\/[0-9a-f]{64}\//;
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const c = await caches.open(CACHE_NAME);
+    await c.addAll([OFFLINE_URL]);
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith('knu-read-') && k !== CACHE_NAME).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  // 1. Immutable versioned assets: cache-first.
+  if (IMMUTABLE_STATIC_RE.test(url.pathname) && !url.search) {
+    event.respondWith((async () => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      const net = await fetch(event.request);
+      if (net && net.ok && net.type === 'basic' && !net.headers.has('Set-Cookie')) {
+        const cache = await caches.open(CACHE_NAME);
+        cache.put(event.request, net.clone());
+      }
+      return net;
+    })());
+    return;
+  }
+  // 2. Top-level navigations: network-only, fall back to the offline shell. Never store HTML.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(fetch(event.request).catch(async () => {
+      return (await caches.match(OFFLINE_URL)) || new Response('Offline', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
+    }));
+    return;
+  }
+  // 3. Everything else (API, wiki, unversioned static, non-GET): pass through untouched.
+});

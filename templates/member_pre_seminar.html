@@ -81,6 +81,13 @@
 
   <div class="pre-layout">
     <aside class="pre-sidebar" aria-label="세미나 전 자료 도서 목록">
+      <div class="pre-mobile-bar">
+        <button type="button" class="pre-mobile-catalog-btn" id="pre-catalog-open" aria-haspopup="dialog" aria-controls="pre-catalog-sheet">
+          <span class="pre-badge">도서 변경</span>
+          <span class="pre-mobile-cur">{{ active_book.title if active_book else '도서 선택' }}</span>
+          <span class="pre-chev" aria-hidden="true">▾</span>
+        </button>
+      </div>
       <details class="pre-catalog" id="pre-catalog">
         <summary>
           <span class="pre-badge">도서 변경</span>
@@ -189,6 +196,13 @@
       {% endif %}
     </section>
   </div>
+  <dialog class="pre-catalog-sheet" id="pre-catalog-sheet" aria-labelledby="pre-sheet-title">
+    <div class="pre-sheet-head">
+      <strong id="pre-sheet-title">세미나 전 자료 도서</strong>
+      <button type="button" class="pre-sheet-close" id="pre-sheet-close" aria-label="닫기">×</button>
+    </div>
+    <div class="pre-sheet-body"></div>
+  </dialog>
 </div>
 <script src="{{ url_for('static', filename='pre_seminar_reader.js') }}" defer></script>
 {% if is_staff and active_book %}

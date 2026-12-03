@@ -138,3 +138,4 @@
 .attendance-extra-members[open]{padding-bottom:10px}
 .attendance-confirm-bar{margin-top:16px}
 @media(max-width:767px){.attendance-panel{padding:16px 14px}.attendance-summary-grid,.attendance-group-grid{grid-template-columns:1fr}.attendance-live-bar{position:static}.attendance-edit-bar>*{flex:1 1 100%}.attendance-shell .attendance-absent-chip{min-height:40px}}
+@media (pointer: coarse), (max-width: 1024px){.attendance-learningx .attendance-report-toolbar select,.attendance-term-bar select{font-size:16px}}
