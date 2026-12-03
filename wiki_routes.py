@@ -304,8 +304,10 @@ def init_wiki_routes(app, get_db):
         backend = engine()
         key = None
         if doc_cache_enabled():
-            key = (backend.base_url, str(backend.database), _wiki_db_stamp(backend.database),
-                   is_officer_title(title), bool(g.wiki_access.is_officer), title, revision or 'latest', _wiki_gen[0])
+            scope = (backend.base_url, str(backend.database), is_officer_title(title),
+                     bool(g.wiki_access.is_officer), title, revision or 'latest')
+            generation = _wiki_gen[0]
+            key = (scope, _wiki_db_stamp(backend.database), generation)
             now = time.monotonic()
             with doc_cache['lock']:
                 hit = doc_cache['entries'].get(key)
@@ -319,11 +321,14 @@ def init_wiki_routes(app, get_db):
                             can_edit_doc=can_edit_title(g.wiki_access, title),
                             officer_doc=is_officer_title(title)), 200 if doc['exists'] else 404
         with backend.user(g.wiki_access.member_id) as client:
+            if key is not None:
+                # Bridge login updates the WAL. Capture the state before reading the document.
+                key = (scope, _wiki_db_stamp(backend.database), generation)
             doc = backend.document(client, title, revision)
             rendered = clean_wiki_html(backend.render(client, title, renderable(doc['source']))) if doc['exists'] else ''
         if key is not None:
             with doc_cache['lock']:
-                if key[-1] == _wiki_gen[0]:
+                if generation == _wiki_gen[0] and key[1] == _wiki_db_stamp(backend.database):
                     doc_cache['entries'][key] = (time.monotonic() + WIKI_DOC_CACHE_TTL, doc, rendered)
                     doc_cache['entries'].move_to_end(key)
                     while len(doc_cache['entries']) > WIKI_DOC_CACHE_MAX:

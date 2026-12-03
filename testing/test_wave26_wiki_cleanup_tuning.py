@@ -4,6 +4,7 @@ import os
 import re
 import tempfile
 import unittest
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -155,6 +156,33 @@ class WikiLayoutAndCacheTests(unittest.TestCase):
         self.assertIn('<p>sample</p>', second.get_data(as_text=True))
         self.client.get('/wiki/w/대문?revision=3')
         self.assertEqual(self.calls['document'], 2)  # revision is part of the key
+
+    def test_bridge_login_wal_update_does_not_prevent_cache_hit(self):
+        self.login()
+        existing_user = self.engine.user
+        stamp = (1, 2, 0, 0)
+
+        @contextmanager
+        def user(member_id):
+            nonlocal stamp
+            stamp = (1, 2, stamp[2] + 1, stamp[3] + 1)
+            with existing_user(member_id) as client:
+                yield client
+
+        with patch.object(self.engine, 'user', user), patch('wiki_routes._wiki_db_stamp', side_effect=lambda _: stamp):
+            self.assertEqual(self.client.get('/wiki/w/대문').status_code, 200)
+            self.assertEqual(self.client.get('/wiki/w/대문').status_code, 200)
+            self.assertEqual(self.calls['document'], 1)
+            self.assertEqual(stamp, (1, 2, 1, 1))
+
+    def test_database_change_during_render_does_not_cache_result(self):
+        self.login()
+        stable = (1, 2, 0, 0)
+        changed = (1, 2, 1, 1)
+        with patch('wiki_routes._wiki_db_stamp', side_effect=[stable, stable, changed, changed, changed, changed, changed]):
+            for _ in range(3):
+                self.assertEqual(self.client.get('/wiki/w/대문').status_code, 200)
+        self.assertEqual(self.calls['document'], 2)
 
     def test_authorization_runs_before_cache_lookup(self):
         title = OFFICER_PREFIX + '대문'
