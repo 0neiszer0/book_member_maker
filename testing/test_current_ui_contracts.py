@@ -217,13 +217,13 @@ class CurrentUiContractsTest(unittest.TestCase):
         members = self.read("templates/records_members.html")
         self.assertNotIn("&#xD69F;", members)
         self.assertIn("세미나·발제 횟수는 과거 기록에 저장된 이름 기준입니다.", members)
-        self.assertIn("next==='inactive'&&!confirm(", members)
+        self.assertIn("next==='inactive'&&!await lmsConfirm(", members)
 
     def test_board_post_and_list_security_and_moderation_contracts(self):
         post_html = self.read("templates/board_post.html")
         list_html = self.read("templates/board_list.html")
         self.assertIn('target="_blank" rel="noopener noreferrer"', post_html)
-        self.assertRegex(post_html, r"deleteComment\([^)]*\)[\s\S]*if\s*\(!r\.ok\)")
+        self.assertRegex(post_html, r"deleteComment\([^)]*\)[\s\S]*lmsMutate\([\s\S]*if\s*\(res\.ok\)")
         self.assertIn("delete-link-review", list_html)
         self.assertIn("session.user_role in ['admin', 'officer']", list_html)
 

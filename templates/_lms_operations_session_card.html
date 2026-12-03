@@ -61,7 +61,7 @@
         <button type="button" onclick="copyText('{{ s.topic_event.share_url }}')" class="ui-btn ui-btn-sm">발제문 링크 복사</button>
         <a href="{{ url_for('view_admin_topics', event_id=s.topic_event.id) }}" class="ui-btn ui-btn-primary ui-btn-sm">제출 {{ s.topic_event.submission_count }}명 관리</a>
         <a href="{{ url_for('download_topics_word', event_id=s.topic_event.id) }}" class="ui-btn ui-btn-sm">Word 다운로드</a>
-        <button type="button" onclick="toggleTopics('{{ s.topic_event.id }}')" class="ui-btn ui-btn-sm">{{ '수집 마감' if s.topic_event.is_active else '수집 다시 열기' }}</button>
+        <button type="button" onclick="toggleTopics('{{ s.topic_event.id }}', this)" class="ui-btn ui-btn-sm">{{ '수집 마감' if s.topic_event.is_active else '수집 다시 열기' }}</button>
         {% else %}
         <button type="button" onclick="openTopics('{{ s.id }}', this)" class="ui-btn ui-btn-primary ui-btn-sm">발제문 수집 열기</button>
         {% endif %}

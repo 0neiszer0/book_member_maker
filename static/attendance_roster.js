@@ -1,5 +1,13 @@
 (() => {
-  const root = document.querySelector('[data-session-id][data-csrf]');
+  const rootSelector = '[data-session-id][data-csrf]';
+  if (!document.querySelector(rootSelector)) return;
+  async function refresh() {
+    const result = await lmsRefreshSection(rootSelector);
+    if (result.ok) init();
+    return result.ok;
+  }
+  function init() {
+  const root = document.querySelector(rootSelector);
   if (!root) return;
   const base = '/api/admin/seminar_sessions/' + encodeURIComponent(root.dataset.sessionId);
   const status = document.getElementById('attendance-status');
@@ -11,14 +19,15 @@
   async function post(path, data) {
     const isForm = data instanceof FormData;
     const response = await fetch(base + path, {method: 'POST', headers: {'X-CSRF-Token': root.dataset.csrf, ...(isForm ? {} : {'Content-Type':'application/json'})}, body: isForm ? data : JSON.stringify(data)});
-    const result = await response.json();
+    let result = {};
+    try { result = await response.json(); } catch (_) { /* non-JSON error body */ }
     if (!response.ok || result.status === 'error') throw new Error(result.message || '처리하지 못했습니다. 새로고침 후 다시 확인해주세요.');
     return result;
   }
   async function action(task) {
     if (busy) return;
     busy = true; status.textContent = '처리 중…';
-    try { await task(); status.textContent = ''; } catch (error) { status.textContent = error.message; status.scrollIntoView({block:'nearest'}); }
+    try { await task(); status.textContent = ''; } catch (error) { status.textContent = error.message; status.scrollIntoView({block:'nearest'}); lmsToast(error.message, {type:'error'}); }
     finally { busy = false; }
   }
   root.querySelectorAll('[data-method]').forEach(button => button.addEventListener('click', () => {
@@ -49,8 +58,8 @@
     if(result.issues.length) line('오류를 수정한 뒤 다시 미리보기해주세요. 일부만 자동 반영하지 않습니다.');
     token=result.token;apply.hidden=!token;preview.hidden=false;
   }));
-  apply.addEventListener('click',()=>action(async()=>{if(!token) return;if(!confirm('미리 본 참석 예정 명단으로 반영할까요? 실제 출석 기록은 바뀌지 않습니다.'))return;await post('/roster/apply',{token});location.reload();}));
-  document.getElementById('undo-roster')?.addEventListener('click',()=>action(async()=>{if(!confirm('직전 반영 이전의 참석 예정 명단으로 되돌릴까요?'))return;await post('/roster/undo',{});location.reload();}));
+  apply.addEventListener('click',()=>action(async()=>{if(!token) return;if(!await lmsConfirm('미리 본 참석 예정 명단으로 반영할까요? 실제 출석 기록은 바뀌지 않습니다.'))return;await post('/roster/apply',{token});await refresh();lmsToast('참석 예정 명단을 반영했습니다.',{type:'success'});}));
+  document.getElementById('undo-roster')?.addEventListener('click',()=>action(async()=>{if(!await lmsConfirm('직전 반영 이전의 참석 예정 명단으로 되돌릴까요?'))return;await post('/roster/undo',{});await refresh();lmsToast('참석 예정 명단을 되돌렸습니다.',{type:'success'});}));
   const absentSummary = document.getElementById('absent-summary');
   const groupCards = () => [...(root.querySelectorAll('[data-group-card]') || [])];
   function syncChoice(input) {
@@ -111,5 +120,7 @@
     if (editor) editor.hidden = true;
     if (confirmedView) { confirmedView.hidden = false; document.getElementById('edit-actual-attendance')?.focus?.(); }
   });
-  document.getElementById('confirm-attendance').addEventListener('click',()=>action(async()=>{const ids=selected('.actual-choice');await post('/attendance/confirm',{member_ids:ids,confirmation_token:root.dataset.confirmationToken});if(typeof window!=='undefined')window.location.hash='actual-attendance';location.reload();}));
+  document.getElementById('confirm-attendance').addEventListener('click',()=>action(async()=>{const ids=selected('.actual-choice');await post('/attendance/confirm',{member_ids:ids,confirmation_token:root.dataset.confirmationToken});await refresh();if(typeof window!=='undefined')window.location.hash='actual-attendance';lmsToast('실제 출석을 확정했습니다.',{type:'success'});}));
+  }
+  init();
 })();

@@ -52,7 +52,7 @@
       {% endif %}
     </section>
 
-    <section class="panel space-y-3" aria-labelledby="campaigns-title">
+    <section id="privacy-campaigns" class="panel space-y-3" aria-labelledby="campaigns-title">
       <h2 id="campaigns-title">종료된 모집 차수의 지원자</h2>
       {% for campaign in summary.campaigns %}
         <article class="campaign-row">
@@ -82,28 +82,23 @@
 {% endblock %}
 {% block scripts %}
 <script>
-document.querySelectorAll('.purge-form').forEach(form => {
+document.addEventListener('submit', async event => {
+  const form = event.target.closest('.purge-form');
+  if (!form) return;
+  event.preventDefault();
   const button = form.querySelector('button');
   const status = form.querySelector('[role="status"]');
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    button.disabled = true;
-    status.textContent = '파기 중…';
-    try {
-      const response = await fetch(form.action, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'X-App-CSRF': document.querySelector('meta[name="lms-csrf"]').content},
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.status !== 'success') throw new Error(result.message || '개인정보를 파기하지 못했습니다.');
-      alert(`개인정보 ${result.purged_count}건을 파기했습니다.`);
-      location.reload();
-    } catch (error) {
-      status.textContent = error.message;
-      button.disabled = false;
-    }
+  status.textContent = '파기 중…';
+  const res = await lmsMutate(button, form.action, {
+    body: Object.fromEntries(new FormData(form)),
+    errorMessage: '개인정보를 파기하지 못했습니다.',
   });
+  if (!res.ok) {
+    status.textContent = (res.data && (res.data.message || res.data.error)) || (res.aborted ? '' : '개인정보를 파기하지 못했습니다.');
+    return;
+  }
+  lmsToast(`개인정보 ${res.data.purged_count}건을 파기했습니다.`, {type:'success'});
+  await lmsRefreshSection('#privacy-campaigns');
 });
 </script>
 {% endblock %}

@@ -68,7 +68,7 @@
         </div>
 
         <!-- 참여자 -->
-        <div class="ops-panel rounded-lg p-5">
+        <div id="attendee-panel" class="ops-panel rounded-lg p-5">
             <h2 class="text-lg font-bold ops-accent mb-3">참여자 ({{ attendees|length }}명)</h2>
 
             <div class="mb-4">
@@ -119,48 +119,41 @@
 
     document.getElementById('infoForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const fd = new FormData(e.target);
-        const payload = Object.fromEntries(fd.entries());
-        const res = await fetch(`/api/admin/special_events/${eventId}/update`, {
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify(payload)
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        const submit = e.submitter || e.target.querySelector('[type="submit"]');
+        await lmsMutate(submit, `/api/admin/special_events/${eventId}/update`, {
+            body: payload, successMessage: '저장되었습니다.', errorMessage: '저장하지 못했습니다.',
         });
-        const r = await res.json();
-        if (r.status === 'success') alert('저장되었습니다.');
-        else alert('실패: ' + (r.message || '오류'));
     });
 
-    document.getElementById('memberSearch')?.addEventListener('input', (e) => {
+    document.addEventListener('input', (e) => {
+        if (!e.target.matches('#memberSearch')) return;
         const q = e.target.value.toLowerCase();
         document.querySelectorAll('#memberPicker label').forEach(l => {
             l.style.display = l.textContent.toLowerCase().includes(q) ? '' : 'none';
         });
     });
 
-    document.getElementById('addBtn')?.addEventListener('click', async () => {
-        const ids = Array.from(document.querySelectorAll('.member-cb:checked')).map(cb => cb.value);
-        if (ids.length === 0) return alert('회원을 선택하세요.');
-        const role = document.getElementById('newRole').value;
-        const note = document.getElementById('newNote').value;
-        const res = await fetch(`/api/admin/special_events/${eventId}/attendees/add`, {
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({ member_ids: ids, role, note })
-        });
-        const r = await res.json();
-        if (r.status === 'success') location.reload();
-        else alert('실패: ' + (r.message || '오류'));
-    });
-
-    document.querySelectorAll('.remove-att').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            const chip = btn.closest('.member-chip');
-            const aid = chip.dataset.attendeeId;
-            if (!confirm('참여자를 삭제할까요?')) return;
-            const res = await fetch(`/api/admin/special_events/${eventId}/attendees/${aid}/delete`, { method:'POST' });
-            const r = await res.json();
-            if (r.status === 'success') chip.remove();
-            else alert('실패: ' + (r.message || '오류'));
-        });
+    document.addEventListener('click', async (e) => {
+        const addBtn = e.target.closest('#addBtn');
+        if (addBtn) {
+            const ids = Array.from(document.querySelectorAll('.member-cb:checked')).map(cb => cb.value);
+            if (ids.length === 0) return lmsToast('회원을 선택하세요.', {type:'error'});
+            const role = document.getElementById('newRole').value;
+            const note = document.getElementById('newNote').value;
+            const res = await lmsMutate(addBtn, `/api/admin/special_events/${eventId}/attendees/add`, {
+                body: { member_ids: ids, role, note }, errorMessage: '참여자를 추가하지 못했습니다.',
+            });
+            if (res.ok) await lmsRefreshSection('#attendee-panel');
+            return;
+        }
+        const btn = e.target.closest('.remove-att');
+        if (!btn) return;
+        const chip = btn.closest('.member-chip');
+        const aid = chip.dataset.attendeeId;
+        if (!await lmsConfirm('참여자를 삭제할까요?', {danger: true})) return;
+        const res = await lmsMutate(btn, `/api/admin/special_events/${eventId}/attendees/${aid}/delete`, { errorMessage: '삭제하지 못했습니다.' });
+        if (res.ok) chip.remove();
     });
     </script>
 

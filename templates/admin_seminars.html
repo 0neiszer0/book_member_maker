@@ -240,6 +240,7 @@
 {% block scripts %}
 <script>
 if(new URLSearchParams(location.search).get('schedule')==='1'){const t=document.getElementById('schedule-tool');if(t)t.open=true;}
+async function refreshWeeks(){const selector='.op-week-panel';const opened=[...document.querySelectorAll(selector+' details')].map(d=>d.open);const r=await lmsRefreshSection(selector);if(r.ok){const now=[...document.querySelectorAll(selector+' details')];if(now.length===opened.length)now.forEach((d,i)=>{d.open=opened[i]})}return r.ok}
 async function api(url, options={}){const r=await fetch(url,{headers:{'Content-Type':'application/json'},...options});const j=await r.json();if(!r.ok||j.status==='error')throw new Error(j.message||j.error||'처리하지 못했습니다.');return j}
 function updateNoShowSelection(picker){const count=picker.querySelectorAll('.no-show-checkbox:checked').length;picker.querySelector('.no-show-selected-count').textContent=count+'명 선택'}
 document.addEventListener('input',e=>{
@@ -248,28 +249,30 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',async e=>{
  if(!e.target.matches('.topic-late-date')||!e.target.value)return
- if(!confirm(`발제문 추가 제출을 ${e.target.value} 23:59(한국시간)까지 받을까요? 원래 마감 기록은 그대로 남습니다.`))return
- try{await api('/api/admin/topic_events/'+e.target.dataset.eventId+'/late_window',{method:'POST',body:JSON.stringify({until:e.target.value})});location.reload()}catch(err){alert(err.message)}
+ if(!await lmsConfirm(`발제문 추가 제출을 ${e.target.value} 23:59(한국시간)까지 받을까요? 원래 마감 기록은 그대로 남습니다.`))return
+ try{await api('/api/admin/topic_events/'+e.target.dataset.eventId+'/late_window',{method:'POST',body:JSON.stringify({until:e.target.value})});await refreshWeeks()}catch(err){lmsToast(err.message, {type:'error'})}
 })
 document.addEventListener('click',async e=>{
  const schedJump=e.target.closest('[data-open-schedule-tool]');if(schedJump){const tool=document.getElementById('schedule-tool');if(tool&&getComputedStyle(tool).display!=='none'){e.preventDefault();tool.open=true;tool.scrollIntoView({behavior:'smooth',block:'start'});return}}
  const copy=e.target.closest('[data-copy]');if(copy){await navigator.clipboard.writeText(copy.dataset.copy);copy.textContent='복사됨';return}
  const box=e.target.closest('[data-week]');
+ const actBtn=e.target.closest('button[data-session-id],button[data-event-id],button[data-week-id],button[data-term-id],button[data-form-id]');
+ if(actBtn){if(actBtn.getAttribute('aria-busy')==='true')return;actBtn.setAttribute('aria-busy','true')}
  try{
-  if(e.target.closest('.archive-term')){const b=e.target.closest('.archive-term');if(confirm('현재 학기와 회차를 보관할까요? 기록은 삭제되지 않습니다.')){await api('/api/admin/seminar_terms/'+b.dataset.termId+'/delete',{method:'POST',body:'{}'});location.href='/admin/seminars'}return}
-  if(e.target.closest('.enable-additional')){const b=e.target.closest('.enable-additional');if(confirm('이 주차의 추가 세미나를 회원 일정에 표시할까요?')){await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/toggle_active',{method:'POST',headers:{'X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content},body:'{}'});location.reload()}return}
-  if(e.target.closest('.open-topic')){const b=e.target.closest('.open-topic');await api('/api/admin/seminar_weeks/'+b.dataset.weekId+'/open_topics',{method:'POST',body:'{}'});location.reload()}
-  if(e.target.closest('.topic-late')){const b=e.target.closest('.topic-late');if(!confirm(`발제문 추가 제출을 ${b.dataset.days}일 더 받을까요? 원래 마감 기록은 그대로 남습니다.`))return;if(await api('/api/admin/topic_events/'+b.dataset.eventId+'/late_window',{method:'POST',body:JSON.stringify({days:Number(b.dataset.days)})}))location.reload();return}
-  if(e.target.closest('.topic-late-close')){const b=e.target.closest('.topic-late-close');if(!confirm('추가 제출 기간을 끝낼까요? 원래 마감이 지났으면 바로 마감됩니다.'))return;if(await api('/api/admin/topic_events/'+b.dataset.eventId+'/late_window',{method:'POST',body:JSON.stringify({action:'close'})}))location.reload();return}
-  if(e.target.closest('.toggle-topic')){const b=e.target.closest('.toggle-topic');await api('/api/admin/topic_events/'+b.dataset.eventId+'/toggle_active',{method:'POST',body:'{}'});location.reload()}
-  if(e.target.closest('.open-review')){const b=e.target.closest('.open-review'),result=await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/review-form',{method:'POST',body:'{}'});await navigator.clipboard.writeText(result.url);alert('후기 링크를 열고 복사했습니다.');location.reload()}
-  if(e.target.closest('.review-form-status')){const b=e.target.closest('.review-form-status');await api('/api/admin/engagement/forms/seminar/'+b.dataset.formId+'/status',{method:'POST',body:JSON.stringify({status:b.dataset.status})});location.reload()}
-  if(e.target.closest('.save-capacity')){const b=e.target.closest('.save-capacity');await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/capacity',{method:'PATCH',body:JSON.stringify({capacity:Number(b.parentElement.querySelector('.capacity').value)})});location.reload()}
+  if(e.target.closest('.archive-term')){const b=e.target.closest('.archive-term');if(await lmsConfirm('현재 학기와 회차를 보관할까요? 기록은 삭제되지 않습니다.')){await api('/api/admin/seminar_terms/'+b.dataset.termId+'/delete',{method:'POST',body:'{}'});location.href='/admin/seminars'}return}
+  if(e.target.closest('.enable-additional')){const b=e.target.closest('.enable-additional');if(await lmsConfirm('이 주차의 추가 세미나를 회원 일정에 표시할까요?')){await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/toggle_active',{method:'POST',headers:{'X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content},body:'{}'});await refreshWeeks()}return}
+  if(e.target.closest('.open-topic')){const b=e.target.closest('.open-topic');await api('/api/admin/seminar_weeks/'+b.dataset.weekId+'/open_topics',{method:'POST',body:'{}'});await refreshWeeks()}
+  if(e.target.closest('.topic-late')){const b=e.target.closest('.topic-late');if(!await lmsConfirm(`발제문 추가 제출을 ${b.dataset.days}일 더 받을까요? 원래 마감 기록은 그대로 남습니다.`))return;if(await api('/api/admin/topic_events/'+b.dataset.eventId+'/late_window',{method:'POST',body:JSON.stringify({days:Number(b.dataset.days)})}))await refreshWeeks();return}
+  if(e.target.closest('.topic-late-close')){const b=e.target.closest('.topic-late-close');if(!await lmsConfirm('추가 제출 기간을 끝낼까요? 원래 마감이 지났으면 바로 마감됩니다.'))return;if(await api('/api/admin/topic_events/'+b.dataset.eventId+'/late_window',{method:'POST',body:JSON.stringify({action:'close'})}))await refreshWeeks();return}
+  if(e.target.closest('.toggle-topic')){const b=e.target.closest('.toggle-topic');await api('/api/admin/topic_events/'+b.dataset.eventId+'/toggle_active',{method:'POST',body:'{}'});await refreshWeeks()}
+  if(e.target.closest('.open-review')){const b=e.target.closest('.open-review'),result=await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/review-form',{method:'POST',body:'{}'});await navigator.clipboard.writeText(result.url);lmsToast('후기 링크를 열고 복사했습니다.', {type:'success'});await refreshWeeks()}
+  if(e.target.closest('.review-form-status')){const b=e.target.closest('.review-form-status');await api('/api/admin/engagement/forms/seminar/'+b.dataset.formId+'/status',{method:'POST',body:JSON.stringify({status:b.dataset.status})});await refreshWeeks()}
+  if(e.target.closest('.save-capacity')){const b=e.target.closest('.save-capacity');await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/capacity',{method:'PATCH',body:JSON.stringify({capacity:Number(b.parentElement.querySelector('.capacity').value)})});await refreshWeeks()}
   if(e.target.closest('.select-visible-no-shows')){const picker=e.target.closest('.no-show-picker');picker.querySelectorAll('.no-show-option:not([hidden]) .no-show-checkbox').forEach(input=>input.checked=true);updateNoShowSelection(picker);return}
   if(e.target.closest('.clear-no-show-selection')){const picker=e.target.closest('.no-show-picker');picker.querySelectorAll('.no-show-checkbox').forEach(input=>input.checked=false);updateNoShowSelection(picker);return}
-  if(e.target.closest('.add-no-shows')){const b=e.target.closest('.add-no-shows'),picker=b.closest('.no-show-picker'),memberIds=[...picker.querySelectorAll('.no-show-checkbox:checked')].map(input=>Number(input.value));if(!memberIds.length)throw new Error('미연락 불참 회원을 한 명 이상 선택해주세요.');b.disabled=true;b.textContent='저장 중…';await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/no_shows',{method:'POST',body:JSON.stringify({member_ids:memberIds,note:picker.querySelector('.bulk-no-show-note').value})});location.reload()}
-  if(e.target.closest('.no-show-cancel')){const b=e.target.closest('.no-show-cancel');if(confirm('이 미연락 불참 기록을 취소할까요? 기록 자체는 이력에 남습니다.')){await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/no_shows/'+b.dataset.memberId,{method:'DELETE'});location.reload()}}
- }catch(err){alert(err.message)}
+  if(e.target.closest('.add-no-shows')){const b=e.target.closest('.add-no-shows'),picker=b.closest('.no-show-picker'),memberIds=[...picker.querySelectorAll('.no-show-checkbox:checked')].map(input=>Number(input.value));if(!memberIds.length)throw new Error('미연락 불참 회원을 한 명 이상 선택해주세요.');b.disabled=true;b.textContent='저장 중…';await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/no_shows',{method:'POST',body:JSON.stringify({member_ids:memberIds,note:picker.querySelector('.bulk-no-show-note').value})});await refreshWeeks()}
+  if(e.target.closest('.no-show-cancel')){const b=e.target.closest('.no-show-cancel');if(await lmsConfirm('이 미연락 불참 기록을 취소할까요? 기록 자체는 이력에 남습니다.')){await api('/api/admin/seminar_sessions/'+b.dataset.sessionId+'/no_shows/'+b.dataset.memberId,{method:'DELETE'});await refreshWeeks()}}
+ }catch(err){lmsToast(err.message, {type:'error'})}finally{if(actBtn)actBtn.removeAttribute('aria-busy')}
 })
 </script>
 <script src="{{ url_for('static', filename='seminar_schedule.js') }}"></script>

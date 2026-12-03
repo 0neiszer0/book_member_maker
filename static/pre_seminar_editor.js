@@ -1868,7 +1868,7 @@ function mountInline(detail, ctx) {
         exit.disabled = true;
         const ok = await ctl.flush();
         exit.disabled = false;
-        if (!ok && !confirm('저장하지 못했어요. 변경한 내용을 버리고 종료할까요?')) return false;
+        if (!ok && !(await window.lmsConfirm('저장하지 못했어요. 변경한 내용을 버리고 종료할까요?', {title: '저장 실패', confirmText: '버리고 종료', danger: true}))) return false;
         teardown();
         if (ctx.onExit) ctx.onExit(state);
         return true;

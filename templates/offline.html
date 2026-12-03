@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#d20f17">
 <meta name="app-layout" content="offline">
+<link rel="icon" href="data:,">
 <title>오프라인 · 책 먹는 호반우</title>
 <style>
   * { box-sizing: border-box; }
@@ -24,7 +25,7 @@
   <h1>오프라인 상태입니다</h1>
   <p>오프라인 상태입니다. 네트워크 연결을 확인한 뒤 다시 시도해주세요.</p>
   <div class="actions">
-    <button type="button" onclick="location.reload()">다시 시도</button>
+    <button type="button" onclick="window.location.assign(location.href)">다시 시도</button>
     <a href="/">홈으로 이동</a>
   </div>
 </main>

@@ -173,7 +173,9 @@
     try {
       const result = await api(`/api/admin/term_members/${encodeURIComponent(data.term.id)}`, {entries, revision: data.term.roster_revision || 0});
       data.term.roster_revision = result.revision; draft.original = draft.serialize();
-      busy = false; location.reload();
+      lock(false); render();
+      byId('term-save-status').textContent = '저장했습니다.';
+      if (window.lmsToast) window.lmsToast('학기 명단을 저장했습니다.', {type: 'success'});
     } catch (error) { byId('term-save-status').textContent = error.message; lock(false); }
   });
   byId('new-term-member')?.addEventListener('submit', async event => {

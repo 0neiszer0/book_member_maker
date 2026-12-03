@@ -211,7 +211,7 @@
         }
         function showReceipt() { topicForm.hidden = true; receipt.hidden = false; }
         document.getElementById('editSubmittedTopicsBtn').addEventListener('click', () => { receipt.hidden = true; topicForm.hidden = false; document.getElementById('cancelTopicEditBtn').hidden = false; const first = topicForm.querySelector('textarea'); if (first) first.focus(); });
-        document.getElementById('cancelTopicEditBtn').addEventListener('click', () => { if (isDirty() && !confirm('수정한 내용을 취소할까요?')) return; getContainer().replaceChildren(); topicCount = 0; JSON.parse(savedTopics).forEach(t => addTopicField(t)); showReceipt(); });
+        document.getElementById('cancelTopicEditBtn').addEventListener('click', async () => { if (isDirty() && !await lmsConfirm('수정한 내용을 취소할까요?')) return; getContainer().replaceChildren(); topicCount = 0; JSON.parse(savedTopics).forEach(t => addTopicField(t)); showReceipt(); });
         document.getElementById('viewSubmittedTopicsBtn').addEventListener('click', showReceipt);
         function isDirty() { return !!verified && JSON.stringify(readTopics()) !== savedTopics; }
         function persistDraft() {
@@ -235,9 +235,9 @@
         window.addEventListener('beforeunload', event => {
             if (isDirty()) { persistDraft(); event.preventDefault(); event.returnValue = ''; }
         });
-        document.getElementById('restoreTopicDraft').addEventListener('click', () => {
+        document.getElementById('restoreTopicDraft').addEventListener('click', async () => {
             if (!verified || !pendingDraft || submitting) return;
-            if (isDirty() && !window.confirm('지금 화면의 내용을 임시저장된 내용으로 바꿀까요?')) return;
+            if (isDirty() && !await lmsConfirm('지금 화면의 내용을 임시저장된 내용으로 바꿀까요?')) return;
             getContainer().replaceChildren(); topicCount = 0;
             pendingDraft.topics.forEach(t => addTopicField(t));
             if (!topicCount) addTopicField();
@@ -245,8 +245,8 @@
             saveStatus.textContent = '임시저장 복구됨 · 내용을 확인하고 제출해주세요.';
             getContainer().querySelector('textarea')?.focus();
         });
-        document.getElementById('discardTopicDraft').addEventListener('click', () => {
-            if (!verified || submitting || !window.confirm('이 브라우저의 임시저장만 삭제할까요? 화면의 내용과 이미 제출한 글은 유지됩니다.')) return;
+        document.getElementById('discardTopicDraft').addEventListener('click', async () => {
+            if (!verified || submitting || !await lmsConfirm('이 브라우저의 임시저장만 삭제할까요? 화면의 내용과 이미 제출한 글은 유지됩니다.')) return;
             const ok = draftStore.remove(document.getElementById('eventId').value, verified.sid);
             if (ok) { pendingDraft = null; recovery.hidden = true; draftPaused = true; }
             saveStatus.textContent = ok ? '임시저장 삭제됨 · 다시 입력하면 임시저장을 재개합니다.' : '임시저장을 삭제하지 못했어요. 브라우저 저장 설정을 확인해주세요.';
@@ -264,7 +264,7 @@
             const c = getContainer();
             if (!c) return;
             if (topicCount >= topicLimit && !prefill) {
-                alert(`발제문은 ${topicLimit}개까지 작성할 수 있습니다. 더 쓰고 싶다면 운영진에게 문의해주세요.`);
+                lmsToast(`발제문은 ${topicLimit}개까지 작성할 수 있습니다. 더 쓰고 싶다면 운영진에게 문의해주세요.`, {type:'error'});
                 return;
             }
             topicCount++;
@@ -442,9 +442,9 @@
             } catch (e) { showVerifyError(e.message); }
         });
 
-        document.getElementById('resetBtn').addEventListener('click', () => {
+        document.getElementById('resetBtn').addEventListener('click', async () => {
             if (submitting) return;
-            if (isDirty() && !window.confirm('아직 제출하지 않은 내용이 있어요. 본인 확인 정보를 변경할까요?')) return;
+            if (isDirty() && !await lmsConfirm('아직 제출하지 않은 내용이 있어요. 본인 확인 정보를 변경할까요?')) return;
             persistDraft();
             receipt.hidden = true; topicForm.hidden = false;
             verified = null;
@@ -461,14 +461,14 @@
 
         document.getElementById('topicForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!verified) { alert('먼저 본인 확인을 해주세요.'); return; }
+            if (!verified) { lmsToast('먼저 본인 확인을 해주세요.', {type:'error'}); return; }
             if (submitting) return;
 
             const submitBtn = document.getElementById('submitBtn');
             submitBtn.disabled = true; submitBtn.textContent = '처리 중...';
 
             const topics = readTopics();
-            if (!topics.length) { alert('최소 1개의 발제문을 작성해주세요.'); submitBtn.disabled = false; submitBtn.textContent = '제출 / 수정 완료'; return; }
+            if (!topics.length) { lmsToast('최소 1개의 발제문을 작성해주세요.', {type:'error'}); submitBtn.disabled = false; submitBtn.textContent = '제출 / 수정 완료'; return; }
             submitting = true;
             document.getElementById('resetBtn').disabled = true;
 
@@ -503,7 +503,7 @@
             } catch (err) {
                 persistDraft();
                 saveStatus.textContent = '제출에 실패했어요. 입력한 내용은 화면에 유지됩니다. 연결을 확인하고 다시 제출해주세요.';
-                alert('오류: ' + err.message);
+                lmsToast('오류: ' + err.message, {type:'error'});
             } finally {
                 submitting = false;
                 document.getElementById('resetBtn').disabled = false;

@@ -20,10 +20,6 @@
       window.setTimeout(function(){ toast.remove(); }, 180);
     }, duration || 2600);
   };
-  window.wdReloadWithToast = function(message, kind){
-    try { sessionStorage.setItem('wd-pending-toast', JSON.stringify({message:String(message),kind:kind || 'success'})); } catch (_) {}
-    window.location.reload();
-  };
   try {
     var pending = JSON.parse(sessionStorage.getItem('wd-pending-toast') || 'null');
     sessionStorage.removeItem('wd-pending-toast');

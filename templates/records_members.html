@@ -210,73 +210,41 @@
 
 <script>
 let statusFilter='', incompleteOnly=false, duplicateOnly=false, editingId=null;
-const rows=[...document.querySelectorAll('.member-row')], search=document.getElementById('member-search');
+const getRows=()=>[...document.querySelectorAll('.member-row')], getSearch=()=>document.getElementById('member-search');
 function updateStatusFilters(){
   document.querySelectorAll('.status-filter').forEach(button=>button.setAttribute('aria-pressed',String(statusFilter===button.dataset.status&&!incompleteOnly&&!duplicateOnly)));
   document.getElementById('incomplete-filter')?.setAttribute('aria-pressed',String(incompleteOnly));
   document.getElementById('duplicate-filter')?.setAttribute('aria-pressed',String(duplicateOnly));
 }
-function updateStatusCounts(){['active','dormant','inactive'].forEach(status=>{document.querySelector(`[data-count-status="${status}"]`).textContent=rows.filter(row=>row.dataset.status===status).length})}
-function filterRows(){const q=search.value.trim().toLowerCase();rows.forEach(row=>row.hidden=!!((statusFilter&&row.dataset.status!==statusFilter)||(incompleteOnly&&row.dataset.incomplete!=='1')||(duplicateOnly&&row.dataset.duplicate!=='1')||(q&&!row.dataset.search.includes(q))));updateStatusFilters()}
-function showStatusToast(message){document.querySelector('.status-toast')?.remove();const toast=document.createElement('div');toast.className='status-toast';toast.setAttribute('role','status');toast.textContent=message;document.body.appendChild(toast);setTimeout(()=>toast.remove(),2200)}
-search.addEventListener('input',filterRows);document.querySelectorAll('.status-filter').forEach(b=>b.onclick=()=>{statusFilter=b.dataset.status;incompleteOnly=false;duplicateOnly=false;filterRows()});document.getElementById('incomplete-filter').onclick=()=>{statusFilter='';incompleteOnly=true;duplicateOnly=false;filterRows()};document.getElementById('duplicate-filter').onclick=()=>{if(!document.getElementById('duplicate-filter').disabled){statusFilter='';incompleteOnly=false;duplicateOnly=true;filterRows()}};document.getElementById('show-all').onclick=()=>{statusFilter='';incompleteOnly=false;duplicateOnly=false;search.value='';filterRows()};
-document.querySelectorAll('.status-choice').forEach(button=>button.onclick=async()=>{const row=button.closest('tr'),old=row.dataset.status,next=button.dataset.status;if(old===next)return;const memberName=row.querySelector('.records-font-extrabold')?.textContent.trim()||'해당 회원';if(next==='inactive'&&!confirm(`${memberName}님을 비활성 상태로 바꿀까요? 로그인과 위키 이용이 즉시 차단됩니다.`))return;const choices=[...row.querySelectorAll('.status-choice')];choices.forEach(choice=>choice.disabled=true);try{const r=await fetch(`/api/admin/members/${button.dataset.memberId}/set_status`,{method:'POST',headers:{'Content-Type':'application/json','X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content},body:JSON.stringify({member_status:next})});let d={};try{d=await r.json()}catch(e){}if(!r.ok||d.status!=='success')throw new Error(d.message||d.error||'상태를 변경하지 못했습니다.');row.dataset.status=next;choices.forEach(choice=>choice.setAttribute('aria-pressed',String(choice.dataset.status===next)));updateStatusCounts();showStatusToast(`${memberName} · ${button.textContent.trim()} 상태로 변경했습니다.`);filterRows()}catch(error){alert(error.message)}finally{choices.forEach(choice=>choice.disabled=false)}});
+function updateStatusCounts(){['active','dormant','inactive'].forEach(status=>{document.querySelector(`[data-count-status="${status}"]`).textContent=getRows().filter(row=>row.dataset.status===status).length})}
+function filterRows(){const q=(getSearch()?.value||'').trim().toLowerCase();getRows().forEach(row=>row.hidden=!!((statusFilter&&row.dataset.status!==statusFilter)||(incompleteOnly&&row.dataset.incomplete!=='1')||(duplicateOnly&&row.dataset.duplicate!=='1')||(q&&!row.dataset.search.includes(q))));updateStatusFilters()}
+function showStatusToast(message){lmsToast(message,{type:'success'})}
+const csrfHeader=()=>({'Content-Type':'application/json','X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content});
+async function postJson(url,body){let r,d={};try{r=await fetch(url,{method:'POST',headers:csrfHeader(),body:JSON.stringify(body||{})});try{d=await r.json()}catch(e){}}catch(e){lmsToast('네트워크 오류로 처리하지 못했습니다.',{type:'error'});return null}if(!r.ok||d.status!=='success'){lmsToast(d.message||d.error||'처리하지 못했습니다.',{type:'error'});return null}return d}
+async function refreshMembersPage(){const q=getSearch()?.value||'';const selector=['#login-admin','.members-kpi-strip','.members-table-card','#merge-panel'].filter(s=>document.querySelector(s)).join(',');const r=await lmsRefreshSection(selector);if(r.ok){const s=getSearch();if(s)s.value=q;filterRows();initOtCountdown()}return r.ok}
+let otTimer=null;
+function initOtCountdown(){if(otTimer){clearInterval(otTimer);otTimer=null}const otExpiry=document.getElementById('ot-expiry'),otClose=document.getElementById('ot-close'),remaining=document.getElementById('ot-remaining');if(!otExpiry||!remaining)return;const deadline=Date.parse(otExpiry.dataset.until);const update=()=>{const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));if(!seconds){remaining.textContent='자동승인 종료';if(otClose)otClose.hidden=true;return false}remaining.textContent=Math.floor(seconds/3600)+'시간 '+Math.floor(seconds%3600/60)+'분 '+seconds%60+'초 남음';return true};if(update())otTimer=setInterval(()=>{if(!update()){clearInterval(otTimer);otTimer=null}},1000)}
+initOtCountdown();
+async function onStatusChoice(button){const row=button.closest('tr'),old=row.dataset.status,next=button.dataset.status;if(old===next)return;const memberName=row.querySelector('.records-font-extrabold')?.textContent.trim()||'해당 회원';if(next==='inactive'&&!await lmsConfirm(`${memberName}님을 비활성 상태로 바꿀까요? 로그인과 위키 이용이 즉시 차단됩니다.`,{danger:true}))return;const choices=[...row.querySelectorAll('.status-choice')];choices.forEach(choice=>choice.disabled=true);try{const r=await fetch(`/api/admin/members/${button.dataset.memberId}/set_status`,{method:'POST',headers:csrfHeader(),body:JSON.stringify({member_status:next})});let d={};try{d=await r.json()}catch(e){}if(!r.ok||d.status!=='success')throw new Error(d.message||d.error||'상태를 변경하지 못했습니다.');row.dataset.status=next;choices.forEach(choice=>choice.setAttribute('aria-pressed',String(choice.dataset.status===next)));updateStatusCounts();showStatusToast(`${memberName} · ${button.textContent.trim()} 상태로 변경했습니다.`);filterRows()}catch(error){lmsToast(error.message,{type:'error'})}finally{choices.forEach(choice=>choice.disabled=false)}}
 const dialog=document.getElementById('member-dialog');
 function openMember(data={}){editingId=data.id||null;document.getElementById('dialog-title').textContent=editingId?'회원 편집':'회원 추가';document.getElementById('m-name').value=data.name||'';document.getElementById('m-student-id').value=data.studentId||'';document.getElementById('m-department').value=data.department||'';document.getElementById('m-email').value=data.email||'';document.getElementById('m-class').value=data.recruitingClass||'';document.getElementById('m-gender').value=data.gender||'';document.getElementById('m-role').value=data.role||'member';dialog.showModal()}
-document.getElementById('member-add').onclick=()=>openMember();document.querySelectorAll('.edit-member').forEach(b=>b.onclick=()=>openMember({...b.dataset,studentId:b.dataset.studentId,recruitingClass:b.dataset.recruitingClass}));
-document.getElementById('member-form').addEventListener('submit',async e=>{if(e.submitter?.value==='cancel')return;e.preventDefault();const body={name:document.getElementById('m-name').value.trim(),student_id:document.getElementById('m-student-id').value.trim(),department:document.getElementById('m-department').value.trim(),email:document.getElementById('m-email').value.trim(),recruiting_class:document.getElementById('m-class').value?Number(document.getElementById('m-class').value):null,gender:document.getElementById('m-gender').value,role:document.getElementById('m-role').value};const url=editingId?`/api/admin/members/${editingId}/edit`:'/api/admin/members/create';const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content},body:JSON.stringify(body)});const d=await r.json();if(!r.ok||d.status!=='success')return alert(d.message||'저장하지 못했습니다.');location.reload()});
-const merge=document.getElementById('merge-panel');document.getElementById('merge-open').onclick=()=>merge.classList.remove('records-hidden');document.getElementById('merge-close').onclick=()=>merge.classList.add('records-hidden');document.getElementById('merge-run').onclick=async()=>{const source=document.getElementById('source-member'),target=document.getElementById('target-member');if(!source.value||!target.value||source.value===target.value)return alert('서로 다른 두 회원을 선택해주세요.');if(!confirm(`${source.options[source.selectedIndex].text} 계정을 합치고 삭제할까요?`))return;const r=await fetch('/api/admin/members/merge',{method:'POST',headers:{'Content-Type':'application/json','X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content},body:JSON.stringify({source_id:Number(source.value),target_id:Number(target.value)})});const d=await r.json();if(!r.ok||d.status!=='success')return alert(d.message||'합치지 못했습니다.');location.reload()};
-const csrfHeader=()=>({'Content-Type':'application/json','X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content});
-async function postJson(url,body){const r=await fetch(url,{method:'POST',headers:csrfHeader(),body:JSON.stringify(body||{})});let d={};try{d=await r.json()}catch(e){}if(!r.ok||d.status!=='success'){alert(d.message||'처리하지 못했습니다.');return null}return d}
-document.getElementById('signup-code-set').onclick=async()=>{const code=document.getElementById('signup-code-input').value.trim();if(!confirm(code?`가입 코드를 ${code}(으)로 바꿀까요? 이전 코드는 바로 막힙니다.`:'새 가입 코드를 자동으로 만들까요? 이전 코드는 바로 막힙니다.'))return;const d=await postJson('/api/admin/signup-code',{action:'set',code});if(d)location.reload()};
-document.getElementById('signup-code-open')?.addEventListener('click',async()=>{if(!confirm('가입 코드 없이 신청을 받을까요? OT 자동승인이 닫혀 있으면 운영진이 신청을 승인해야 합니다.'))return;if(await postJson('/api/admin/signup-code',{action:'open'}))location.reload()});
-document.getElementById('signup-code-revoke')?.addEventListener('click',async()=>{if(!confirm('새 가입을 막을까요?'))return;if(await postJson('/api/admin/signup-code',{action:'revoke'}))location.reload()});
-const otClose = document.getElementById('ot-close');
-document.getElementById('ot-open').addEventListener('click', async () => {
-  const hours = Number(document.getElementById('ot-duration').value);
-  if (!confirm(hours + '시간 동안 학교 메일을 인증한 신규 회원을 즉시 승인할까요?')) return;
-  if (await postJson('/api/admin/signup-code', {action: 'ot_open', hours})) location.reload();
-});
-otClose.addEventListener('click', async () => {
-  if (await postJson('/api/admin/signup-code', {action: 'ot_close'})) location.reload();
-});
-const otExpiry = document.getElementById('ot-expiry');
-if (otExpiry) {
-  const deadline = Date.parse(otExpiry.dataset.until);
-  const remaining = document.getElementById('ot-remaining');
-  const updateRemaining = () => {
-    const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    if (!seconds) {
-      remaining.textContent = '자동승인 종료';
-      otClose.hidden = true;
-      return;
-    }
-    remaining.textContent = Math.floor(seconds / 3600) + '시간 ' +
-      Math.floor(seconds % 3600 / 60) + '분 ' + seconds % 60 + '초 남음';
-  };
-  updateRemaining();
-  const countdown = setInterval(() => {
-    updateRemaining();
-    if (otClose.hidden) clearInterval(countdown);
-  }, 1000);
-}
-document.querySelectorAll('.signup-decision').forEach(b=>b.onclick=async()=>{const approve=b.dataset.action==='approve-login';if(!confirm(`${b.dataset.name}님의 가입 신청을 ${approve?'승인':'거절'}할까요?`))return;if(await postJson(`/api/admin/members/${b.dataset.id}/${b.dataset.action}`))location.reload()});
-document.querySelectorAll('.school-email').forEach(button => {
-  button.onclick = async () => {
-    const email = prompt(button.dataset.name + '님의 학교 메일을 입력해주세요. @knu.ac.kr 없이 아이디만 입력해도 돼요. 연결을 해제하려면 비워두세요.', button.dataset.email.replace(/@knu\.ac\.kr$/i, ''));
-    if (email === null) return;
-    button.disabled = true;
-    try {
-      const result = await postJson(button.dataset.url, {knu_email: email});
-      if (result) location.reload();
-    } catch {
-      alert('학교 메일을 저장하지 못했습니다.');
-    } finally {
-      button.disabled = false;
-    }
-  };
-});
-document.querySelectorAll('.login-link').forEach(b=>b.onclick=async()=>{if(!confirm(`${b.dataset.name}님에게 보낼 일회용 로그인 링크(24시간)를 만들까요? 이전 링크는 막힙니다.`))return;const d=await postJson(`/api/admin/members/${b.dataset.id}/login-link`);if(d)prompt(`${d.name}님의 ${d.kind==='reset'?'비밀번호 재설정':'아이디 만들기'} 링크입니다. ${d.expires}까지 한 번만 쓸 수 있으니 본인에게만 보내주세요.`,d.url)});
+document.getElementById('member-add').onclick=()=>openMember();
+document.getElementById('member-form').addEventListener('submit',async e=>{if(e.submitter?.value==='cancel')return;e.preventDefault();const submit=e.submitter||document.querySelector('#member-form button:not([value="cancel"])');const body={name:document.getElementById('m-name').value.trim(),student_id:document.getElementById('m-student-id').value.trim(),department:document.getElementById('m-department').value.trim(),email:document.getElementById('m-email').value.trim(),recruiting_class:document.getElementById('m-class').value?Number(document.getElementById('m-class').value):null,gender:document.getElementById('m-gender').value,role:document.getElementById('m-role').value};const url=editingId?`/api/admin/members/${editingId}/edit`:'/api/admin/members/create';const res=await lmsMutate(submit,url,{body,errorMessage:'저장하지 못했습니다.',successMessage:'저장했습니다.'});if(res.ok){dialog.close();await refreshMembersPage()}});
+document.getElementById('merge-open').onclick=()=>document.getElementById('merge-panel').classList.remove('records-hidden');
+async function runMerge(btn){const source=document.getElementById('source-member'),target=document.getElementById('target-member');if(!source.value||!target.value||source.value===target.value)return lmsToast('서로 다른 두 회원을 선택해주세요.',{type:'error'});if(!await lmsConfirm(`${source.options[source.selectedIndex].text} 계정을 합치고 삭제할까요?`,{danger:true}))return;const res=await lmsMutate(btn,'/api/admin/members/merge',{body:{source_id:Number(source.value),target_id:Number(target.value)},errorMessage:'합치지 못했습니다.',successMessage:'회원을 합쳤습니다.'});if(res.ok)await refreshMembersPage()}
+async function guarded(btn,fn){if(btn.disabled||btn.getAttribute('aria-busy')==='true')return;btn.disabled=true;btn.setAttribute('aria-busy','true');try{await fn()}finally{btn.disabled=false;btn.removeAttribute('aria-busy')}}
+async function onSignupCode(btn){const id=btn.id;if(id==='signup-code-set'){const code=document.getElementById('signup-code-input').value.trim();if(!await lmsConfirm(code?`가입 코드를 ${code}(으)로 바꿀까요? 이전 코드는 바로 막힙니다.`:'새 가입 코드를 자동으로 만들까요? 이전 코드는 바로 막힙니다.'))return;if(await postJson('/api/admin/signup-code',{action:'set',code}))await refreshMembersPage()}
+else if(id==='signup-code-open'){if(!await lmsConfirm('가입 코드 없이 신청을 받을까요? OT 자동승인이 닫혀 있으면 운영진이 신청을 승인해야 합니다.'))return;if(await postJson('/api/admin/signup-code',{action:'open'}))await refreshMembersPage()}
+else if(id==='signup-code-revoke'){if(!await lmsConfirm('새 가입을 막을까요?',{danger:true}))return;if(await postJson('/api/admin/signup-code',{action:'revoke'}))await refreshMembersPage()}
+else if(id==='ot-open'){const hours=Number(document.getElementById('ot-duration').value);if(!await lmsConfirm(hours+'시간 동안 학교 메일을 인증한 신규 회원을 즉시 승인할까요?'))return;if(await postJson('/api/admin/signup-code',{action:'ot_open',hours}))await refreshMembersPage()}
+else if(id==='ot-close'){if(await postJson('/api/admin/signup-code',{action:'ot_close'}))await refreshMembersPage()}}
+async function onSignupDecision(b){const approve=b.dataset.action==='approve-login';if(!await lmsConfirm(`${b.dataset.name}님의 가입 신청을 ${approve?'승인':'거절'}할까요?`,{danger:!approve}))return;if(await postJson(`/api/admin/members/${b.dataset.id}/${b.dataset.action}`))await refreshMembersPage()}
+async function onSchoolEmail(button){const email=await lmsPrompt(button.dataset.name+'님의 학교 메일을 입력해주세요. @knu.ac.kr 없이 아이디만 입력해도 돼요. 연결을 해제하려면 비워두세요.',button.dataset.email.replace(/@knu\.ac\.kr$/i,''),{title:'학교 메일 연결',placeholder:'아이디 또는 학교 메일'});if(email===null)return;if(await postJson(button.dataset.url,{knu_email:email}))await refreshMembersPage()}
+async function onLoginLink(b){if(!await lmsConfirm(`${b.dataset.name}님에게 보낼 일회용 로그인 링크(24시간)를 만들까요? 이전 링크는 막힙니다.`))return;const d=await postJson(`/api/admin/members/${b.dataset.id}/login-link`);if(d)await lmsPrompt(`${d.name}님의 ${d.kind==='reset'?'비밀번호 재설정':'아이디 만들기'} 링크입니다. ${d.expires}까지 한 번만 쓸 수 있으니 본인에게만 보내주세요.`,d.url,{title:'일회용 링크',readOnlyCopy:true,confirmText:'닫기'})}
+const click_routes=[['.status-filter',b=>{statusFilter=b.dataset.status;incompleteOnly=false;duplicateOnly=false;filterRows()}],['#incomplete-filter',()=>{statusFilter='';incompleteOnly=true;duplicateOnly=false;filterRows()}],['#duplicate-filter',b=>{if(!b.disabled){statusFilter='';incompleteOnly=false;duplicateOnly=true;filterRows()}}],['#show-all',()=>{statusFilter='';incompleteOnly=false;duplicateOnly=false;const s=getSearch();if(s)s.value='';filterRows()}],['#merge-close',()=>document.getElementById('merge-panel').classList.add('records-hidden')],['.edit-member',b=>openMember({...b.dataset,studentId:b.dataset.studentId,recruitingClass:b.dataset.recruitingClass})],['.status-choice',b=>guarded(b,()=>onStatusChoice(b))],['#merge-run',b=>runMerge(b)],['#signup-code-set,#signup-code-open,#signup-code-revoke,#ot-open,#ot-close',b=>guarded(b,()=>onSignupCode(b))],['.signup-decision',b=>guarded(b,()=>onSignupDecision(b))],['.school-email',b=>guarded(b,()=>onSchoolEmail(b))],['.login-link',b=>guarded(b,()=>onLoginLink(b))]];
+document.addEventListener('click',e=>{for(const [selector,fn] of click_routes){const b=e.target.closest(selector);if(b){fn(b);return}}});
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='member-search')filterRows()});
+filterRows();
 </script>
 </div>
 {% endblock %}

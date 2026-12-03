@@ -28,7 +28,7 @@ const requests = [];
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../static/attendance_roster.js'),'utf8'), {
   document:{querySelector:()=>root,getElementById:id=>ids[id],createElement:()=>new Element()},
   fetch:(url,options)=>{requests.push({url,options});return new Promise(()=>{});},
-  FormData:class {}, confirm:()=>true, location:{reload(){}},
+  FormData:class {}, lmsConfirm:async()=>true, lmsToast(){}, lmsRefreshSection:async()=>({ok:true}),
 });
 ids['use-grouped'].emit('click');
 assert.deepEqual(choices.map(c=>c.checked), [false,true,true,false], 'Group plan replaces the selection exactly.');

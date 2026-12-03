@@ -132,20 +132,25 @@
                 book_title: document.getElementById('editBookTitle').value,
             };
             if (!document.getElementById('editDate').disabled) payload.date = document.getElementById('editDate').value;
-            saveButton.disabled = true;
+            const original = saveButton.textContent;
             saveButton.textContent = '저장 중…';
-            try {
-                const response = await fetch(`/api/admin/history/${historyId}/update_meta`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-                });
-                const data = await response.json();
-                if (!response.ok || data.status !== 'success') throw new Error(data.message || '저장하지 못했습니다.');
-                location.reload();
-            } catch (error) {
-                alert(error.message);
-                saveButton.disabled = false;
-                saveButton.textContent = '변경사항 저장';
+            const res = await lmsMutate(saveButton, `/api/admin/history/${historyId}/update_meta`, {
+                body: payload, errorMessage: '저장하지 못했습니다.', successMessage: '저장했습니다.',
+            });
+            saveButton.textContent = original;
+            if (!res.ok) return;
+            const record = HISTORY_MAP.get(String(historyId));
+            if (record) {
+                record.book_title = payload.book_title;
+                if (payload.date) record.date = payload.date;
             }
+            const rowEl = document.querySelector(`.edit-seminar[data-history-id="${CSS.escape(String(historyId))}"]`)?.closest('tr');
+            if (rowEl) {
+                if (payload.date) { rowEl.dataset.date = payload.date; rowEl.querySelector('.records-date').textContent = payload.date; }
+                rowEl.dataset.title = payload.book_title || '';
+                rowEl.querySelector('.records-book-title').textContent = payload.book_title || '(도서명 미입력)';
+            }
+            editDialog.close();
         });
 
         const search = document.getElementById('seminarSearch');

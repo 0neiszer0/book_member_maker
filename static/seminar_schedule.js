@@ -170,13 +170,13 @@
             } catch (error) { message(error.message, true); }
         });
         function hasDrafts() { return saving || drafts.changed.length > 0 || Boolean(bulk?.value.trim()); }
-        function confirmLeave() { return !hasDrafts() || scope.confirm('저장하지 않은 일정 입력이 있습니다. 저장하지 않고 이동할까요?'); }
+        async function confirmLeave() { return !hasDrafts() || Boolean(scope.lmsConfirm && await scope.lmsConfirm('저장하지 않은 일정 입력이 있습니다. 저장하지 않고 이동할까요?', {title: '저장하지 않은 일정', confirmText: '저장하지 않고 이동'})); }
         scope.addEventListener('beforeunload', event => {
             if (!allowLeave && hasDrafts()) { event.preventDefault(); event.returnValue = ''; }
         });
         const termSelect = document.getElementById('seminar-term-select'), originalTerm = termSelect?.value;
-        termSelect?.addEventListener('change', () => {
-            if (saving || !confirmLeave()) { termSelect.value = originalTerm; return; }
+        termSelect?.addEventListener('change', async () => {
+            if (saving || !(await confirmLeave())) { termSelect.value = originalTerm; return; }
             const params = new URLSearchParams({term_id: termSelect.value});
             const current = new URLSearchParams(scope.location.search);
             const section = current.get('section');
@@ -187,7 +187,7 @@
         });
         document.getElementById('term-create')?.addEventListener('submit', async event => {
             event.preventDefault();
-            if (saving || !confirmLeave()) return;
+            if (saving || !(await confirmLeave())) return;
             const createForm = event.target, resultNode = document.getElementById('term-create-status');
             const values = Object.fromEntries(new FormData(createForm));
             if (values.start_date > values.end_date) { resultNode.textContent = '마지막 세미나 날짜는 첫 세미나 날짜 이후로 선택해주세요.'; return; }

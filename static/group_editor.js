@@ -3,6 +3,7 @@
     'use strict';
     const copy = value => JSON.parse(JSON.stringify(value));
     const unique = values => [...new Set(values.filter(Boolean))];
+    const notify = message => { if (typeof scope.lmsToast === 'function') scope.lmsToast(message, {type: 'error'}); };
     const escape = value => String(value).replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
 
     class GroupEditorState {
@@ -126,7 +127,12 @@
             else if (target.hasAttribute('data-restore')) state.move(target.dataset.restore, 'unassigned');
             else if (target.hasAttribute('data-remove-group')) {
                 const index = Number(target.dataset.removeGroup);
-                if (state.groups[index].length && !scope.confirm(`${groupName(index)}을 삭제하면 참여자가 미배정으로 이동합니다. 계속할까요?`)) return;
+                if (state.groups[index].length) {
+                    Promise.resolve(scope.lmsConfirm(`${groupName(index)}을 삭제하면 참여자가 미배정으로 이동합니다. 계속할까요?`, {title: '조 삭제', confirmText: '삭제', danger: true})).then(ok => {
+                        if (ok) { state.removeGroup(index); render(); }
+                    });
+                    return;
+                }
                 state.removeGroup(index);
             } else {
                 switch (target.dataset.action) {
@@ -138,7 +144,7 @@
                     case 'close-move': selected = null; break;
                     case 'exclude': {
                         const reason = container.querySelector('[data-exclusion-reason]').value.trim();
-                        if (!reason) { scope.alert('잊지 않도록 편성 제외 사유를 입력해주세요.'); return; }
+                        if (!reason) { notify('잊지 않도록 편성 제외 사유를 입력해주세요.'); return; }
                         state.exclude(selected, reason); selected = null; break;
                     }
                     default: return;
@@ -152,7 +158,7 @@
             onMove(name, destination) { state.move(name, destination); selected = null; render(); }
         });
         render();
-        return {state, render, markSaved() { state.markSaved(); render(); }, ready() { const error = state.error(); if (error) scope.alert(error); return !error; }};
+        return {state, render, markSaved() { state.markSaved(); render(); }, ready() { const error = state.error(); if (error) notify(error); return !error; }};
     }
 
     async function validate(groups) {
@@ -161,7 +167,7 @@
             const result = await response.json();
             if (!response.ok || !result.valid) throw new Error(result.message || '편성 내용을 다시 확인해주세요.');
             return true;
-        } catch (error) { scope.alert(error.message || '편성 제한을 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'); return false; }
+        } catch (error) { notify(error.message || '편성 제한을 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'); return false; }
     }
 
     let html2canvasLoading = null;

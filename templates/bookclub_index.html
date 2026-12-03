@@ -72,7 +72,7 @@
             <label>그룹 수<input type="number" name="group_count" min="1" max="30" placeholder="자동 계산"></label>
             <label>그룹 이름<input type="text" name="group_names" placeholder="A팀, B팀, C팀"></label>
             {% if can_manage_pair_restrictions %}
-            <details class="restriction-panel">
+            <details id="restriction-panel" class="restriction-panel">
                 <summary>비공개 편성 제한 · {{ pair_restrictions|length }}쌍</summary>
                 <p class="groups-text-xs groups-mt-2"><strong>관리자 권한</strong>이 있는 계정만 이 목록을 확인·관리할 수 있습니다. 다른 운영진의 조 편성에는 목록을 보여주지 않고 제약만 적용합니다.</p>
                 <label class="groups-mt-3">첫 번째 회원
@@ -173,42 +173,39 @@
             updateCounts();
 
             // --- primary admin 전용 비공개 편성 제한 관리 ---
-            const restrictionAdd = document.getElementById('restriction-add');
-            if (restrictionAdd) {
-                restrictionAdd.addEventListener('click', async () => {
+            const refreshRestrictions = async () => {
+                const wasOpen = document.getElementById('restriction-panel')?.open;
+                const refreshed = await lmsRefreshSection('#restriction-panel');
+                const panel = document.getElementById('restriction-panel');
+                if (refreshed.ok && panel && wasOpen) panel.open = true;
+            };
+            document.addEventListener('click', async (event) => {
+                const addButton = event.target.closest('#restriction-add');
+                if (addButton) {
                     const memberA = document.getElementById('restriction-member-a').value;
                     const memberB = document.getElementById('restriction-member-b').value;
                     const note = document.getElementById('restriction-note').value.trim();
                     if (!memberA || !memberB || memberA === memberB) {
-                        alert('서로 다른 두 회원을 선택해주세요.');
+                        lmsToast('서로 다른 두 회원을 선택해주세요.', {type:'error'});
                         return;
                     }
-                    const response = await fetch('/api/admin/group-pair-restrictions', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ member_a_id: memberA, member_b_id: memberB, note })
+                    const res = await lmsMutate(addButton, '/api/admin/group-pair-restrictions', {
+                        body: { member_a_id: memberA, member_b_id: memberB, note },
+                        errorMessage: '편성 제한을 저장하지 못했습니다.',
+                        successMessage: '편성 제한을 저장했습니다.',
                     });
-                    const result = await response.json();
-                    if (!response.ok) {
-                        alert(result.error || '편성 제한을 저장하지 못했습니다.');
-                        return;
-                    }
-                    location.reload();
+                    if (res.ok) await refreshRestrictions();
+                    return;
+                }
+                const deleteButton = event.target.closest('.restriction-delete');
+                if (!deleteButton) return;
+                if (!await lmsConfirm('이 비공개 편성 제한을 삭제할까요?', {danger: true})) return;
+                const res = await lmsMutate(deleteButton, `/api/admin/group-pair-restrictions/${deleteButton.dataset.id}`, {
+                    method: 'DELETE',
+                    errorMessage: '편성 제한을 삭제하지 못했습니다.',
+                    successMessage: '편성 제한을 삭제했습니다.',
                 });
-            }
-            document.querySelectorAll('.restriction-delete').forEach(button => {
-                button.addEventListener('click', async () => {
-                    if (!confirm('이 비공개 편성 제한을 삭제할까요?')) return;
-                    const response = await fetch(`/api/admin/group-pair-restrictions/${button.dataset.id}`, {
-                        method: 'DELETE'
-                    });
-                    const result = await response.json();
-                    if (!response.ok) {
-                        alert(result.error || '편성 제한을 삭제하지 못했습니다.');
-                        return;
-                    }
-                    location.reload();
-                });
+                if (res.ok) await refreshRestrictions();
             });
 
             // --- 검색 필터 ---
@@ -381,13 +378,12 @@
                         listDiv.innerHTML = html;
 
                         listDiv.querySelectorAll('.del-btn').forEach(b => {
-                            b.onclick = () => {
-                                if (!confirm('이 기록을 삭제하면 만남 횟수도 자동으로 보정됩니다. 계속하시겠습니까?')) return;
-                                fetch('/api/bookclub/history/delete', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ id: b.dataset.id })
-                                }).then(r => r.ok ? btnOpen.click() : r.json().then(j => alert('삭제 실패: ' + j.message)));
+                            b.onclick = async () => {
+                                if (!await lmsConfirm('이 기록을 삭제하면 만남 횟수도 자동으로 보정됩니다. 계속하시겠습니까?')) return;
+                                const res = await lmsMutate(b, '/api/bookclub/history/delete', {
+                                    body: { id: b.dataset.id }, errorMessage: '삭제하지 못했습니다.',
+                                });
+                                if (res.ok) btnOpen.click();
                             };
                         });
                     }).catch(e => { listDiv.textContent = '기록을 불러오는데 실패했습니다.'; console.error(e); });
@@ -444,7 +440,7 @@
                 if (activeGeneration) activeGeneration.stop();
             });
 
-            generateBtn.addEventListener('click', () => {
+            generateBtn.addEventListener('click', async () => {
                 if (activeGeneration) return;
                 const formData = new FormData(form);
                 const presentList = formData.getAll('present');
@@ -453,13 +449,13 @@
 
                 if (presentList.length === 0) {
                     if (window.wdToast) window.wdToast('최소 1명 이상의 참석자를 선택해주세요.', 'error');
-                    else alert('최소 1명 이상의 참석자를 선택해주세요.');
+                    else lmsToast('최소 1명 이상의 참석자를 선택해주세요.', {type:'error'});
                     return;
                 }
 
                 const orphanFacs = facilitatorList.filter(name => !presentSet.has(name));
                 if (orphanFacs.length > 0) {
-                    const ok = confirm(
+                    const ok = await lmsConfirm(
                         `다음 발제자는 참석 명단에 없어 조 편성에서 제외됩니다:\n` +
                         `· ${orphanFacs.join(', ')}\n\n제외하고 계속할까요?`
                     );

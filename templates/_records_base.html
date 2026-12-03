@@ -19,16 +19,12 @@
 {% macro genre_script() %}
 <script>
 async function addNewGenre(btn) {
-    const name = prompt('새 장르명을 입력하세요:');
+    const name = await lmsPrompt('새 장르명을 입력하세요:', '', { title: '장르 추가', placeholder: '장르명' });
     if (!name || !name.trim()) return;
     try {
-        const res = await fetch('/api/admin/genres/create', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: name.trim() }),
-        });
-        const data = await res.json();
-        if (data.status === 'success') {
+        const res = await lmsMutate(btn, '/api/admin/genres/create', { body: { name: name.trim() }, errorMessage: '장르를 추가하지 못했습니다.' });
+        const data = res.data;
+        if (res.ok && data && data.status === 'success') {
             const select = btn.parentElement.querySelector('select');
             const opt = document.createElement('option');
             opt.value = data.genre.name;
@@ -44,11 +40,9 @@ async function addNewGenre(btn) {
                     s.appendChild(o);
                 }
             });
-        } else {
-            alert('실패: ' + (data.message || '오류'));
         }
     } catch (err) {
-        alert('오류: ' + err.message);
+        lmsToast('오류: ' + err.message, {type:'error'});
     }
 }
 </script>

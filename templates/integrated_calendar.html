@@ -17,7 +17,7 @@
 </div>
 {% if public_room %}<div class="ic-public-filters">{{ self.aside() }}</div>{% endif %}
 {% include '_club_room_modals.html' %}</div>
-{% if public_room %}<script defer src="{{ url_for('static',filename='integrated_calendar.js') }}"></script><script defer src="{{ url_for('static',filename='club_room.js') }}"></script>{% endif %}
+{% if public_room %}<script defer src="{{ url_for('static',filename='integrated_calendar.js') }}"></script><script defer src="{{ url_for('static',filename='lms_action.js') }}"></script><script defer src="{{ url_for('static',filename='club_room.js') }}"></script>{% endif %}
 {% endblock %}
 {% block aside %}
 <section class="ic-mini-section" aria-label="날짜 선택"><h2 id="ic-mini-title">날짜 선택</h2><div id="ic-mini-calendar"></div><label class="ic-date-label" for="ic-date">기준 날짜</label><input id="ic-date" type="date" value="{{ calendar_today }}" required></section>

@@ -33,18 +33,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const editBtn = document.getElementById('edit-btn');
     const saveBtn = document.getElementById('save-btn');
     const cancelBtn = document.getElementById('cancel-btn');
-    const introView = document.getElementById('intro-view');
     const introEdit = document.getElementById('intro-edit');
-    const contentView = document.getElementById('content-view');
     const contentEdit = document.getElementById('content-edit');
     const introEditor = document.getElementById('intro-editor');
     const contentEditor = document.getElementById('content-editor');
     const status = document.getElementById('profile-status');
-    const originalIntro = {{ (member.profile_intro or '') | tojson }};
-    const originalContent = {{ (member.profile_content or '') | tojson }};
+    let originalIntro = {{ (member.profile_intro or '') | tojson }};
+    let originalContent = {{ (member.profile_content or '') | tojson }};
     function toggleEditMode(isEditing) {
-        introView.classList.toggle('hidden', isEditing);
-        contentView.classList.toggle('hidden', isEditing);
+        document.getElementById('intro-view').classList.toggle('hidden', isEditing);
+        document.getElementById('content-view').classList.toggle('hidden', isEditing);
         introEdit.classList.toggle('hidden', !isEditing);
         contentEdit.classList.toggle('hidden', !isEditing);
         editBtn.classList.toggle('hidden', isEditing);
@@ -60,26 +58,27 @@ document.addEventListener('DOMContentLoaded', () => {
         toggleEditMode(false);
     });
     saveBtn.addEventListener('click', async () => {
-        saveBtn.disabled = true;
         cancelBtn.disabled = true;
         status.hidden = false;
         status.textContent = '저장 중입니다…';
-        try {
-            const response = await fetch('/api/profiles/update', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json', 'X-App-CSRF': document.querySelector('meta[name="lms-csrf"]').content},
-                body: JSON.stringify({intro: introEditor.value, content: contentEditor.value})
-            });
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.message || '저장 실패');
-            alert('프로필이 저장되었습니다.');
-            location.reload();
-        } catch (error) {
-            status.textContent = '프로필 저장에 실패했습니다: ' + error.message;
-        } finally {
-            saveBtn.disabled = false;
-            cancelBtn.disabled = false;
+        const res = await lmsMutate(saveBtn, '/api/profiles/update', {
+            body: {intro: introEditor.value, content: contentEditor.value},
+            successMessage: '프로필이 저장되었습니다.',
+            errorMessage: '프로필 저장에 실패했습니다.',
+        });
+        cancelBtn.disabled = false;
+        if (!res.ok) {
+            status.textContent = '프로필 저장에 실패했습니다. 잠시 후 다시 시도해주세요.';
+            return;
         }
+        originalIntro = introEditor.value;
+        originalContent = contentEditor.value;
+        const refreshed = await lmsRefreshSection('#intro-view, #content-view');
+        if (!refreshed.ok) {
+            document.querySelector('#intro-view p').textContent = originalIntro || '한 줄 소개를 작성해주세요.';
+        }
+        status.hidden = true;
+        toggleEditMode(false);
     });
 });
 </script>

@@ -26,7 +26,7 @@ function harness() {
   const context = {
     document:{querySelector:()=>root,getElementById:id=>ids[id],createElement:()=>new Element()},
     fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve})),
-    FormData:class {}, confirm:()=>true, location:{reload(){}},
+    FormData:class {}, lmsConfirm:async()=>true, lmsToast(){}, lmsRefreshSection:async()=>({ok:true}),
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../static/attendance_roster.js'),'utf8'),context);
   const resolve = token => requests.at(-1).resolve({ok:true,json:async()=>({status:'success',expected_count:1,

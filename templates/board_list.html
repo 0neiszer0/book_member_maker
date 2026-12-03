@@ -10,15 +10,21 @@
 {% block scripts %}{{ super() }}<script>
 document.querySelectorAll('.delete-link-review').forEach((btn) => {
   btn.addEventListener('click', async () => {
-    if (!confirm(`${btn.dataset.author}님의 후기를 삭제할까요? 삭제하면 같은 학번으로 다시 작성할 수 있습니다.`)) return;
-    const r = await fetch(`/api/admin/seminar-reviews/${encodeURIComponent(btn.dataset.reviewId)}/delete`, {
-      method: 'POST',
-      headers: {'X-App-CSRF': document.querySelector('meta[name="lms-csrf"]')?.content || ''},
+    if (!await lmsConfirm(`${btn.dataset.author}님의 후기를 삭제할까요? 삭제하면 같은 학번으로 다시 작성할 수 있습니다.`, {danger: true})) return;
+    const row = btn.closest('.lms-board-row');
+    const section = btn.closest('section');
+    lmsUndoableDelete({
+      rowEl: row, triggerEl: btn,
+      url: `/api/admin/seminar-reviews/${encodeURIComponent(btn.dataset.reviewId)}/delete`,
+      message: '후기를 삭제했습니다.',
+      onDone: () => {
+        row.remove();
+        const heading = section && section.querySelector('.lms-list-heading');
+        const left = section ? section.querySelectorAll('.lms-board-row').length : 0;
+        if (heading) heading.textContent = `후기 링크로 받은 후기 ${left}개`;
+        if (section && !left) section.remove();
+      },
     });
-    let d = {};
-    try { d = await r.json(); } catch (e) {}
-    if (!r.ok || !d.ok) return alert(d.error || d.message || '삭제하지 못했습니다.');
-    location.reload();
   });
 });
 </script>{% endblock %}

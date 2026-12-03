@@ -56,7 +56,7 @@
         </div>
 
         <!-- 회차 목록 -->
-        <div class="ops-panel p-6 rounded-lg">
+        <div class="ops-panel p-6 rounded-lg" id="term-session-list">
             <h2 class="text-lg font-bold mb-4 ops-accent">회차 목록 ({{ sessions|length }}개)</h2>
             <p class="text-xs muted mb-3">
                 {{ icon('help',18) }} 책 제목을 수정하면 바로 저장됩니다. 회차 카드에서 <strong>참석자 관리</strong>·<strong>진행 기록 연동</strong>이 가능합니다.
@@ -99,6 +99,8 @@
 <script>
         const TERM_ID = '{{ term.id }}';
 
+        const refreshSessions = () => lmsRefreshSection('#term-session-list');
+
         document.getElementById('termUpdateForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
@@ -109,67 +111,50 @@
                 max_capacity: parseInt(fd.get('max_capacity'), 10),
                 is_active: fd.get('is_active') === 'on',
             };
-            try {
-                const res = await fetch(`/api/admin/seminar_terms/${TERM_ID}/update`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload),
-                });
-                const data = await res.json();
-                if (data.status === 'success') {
-                    alert('저장되었습니다.');
-                    window.location.reload();
-                } else {
-                    alert('저장 실패: ' + (data.message || '오류'));
-                }
-            } catch (err) {
-                alert('오류: ' + err.message);
-            }
+            const submit = e.submitter || e.target.querySelector('[type="submit"]');
+            const res = await lmsMutate(submit, `/api/admin/seminar_terms/${TERM_ID}/update`, {
+                body: payload, successMessage: '저장되었습니다.', errorMessage: '저장하지 못했습니다.',
+            });
+            if (res.ok) await refreshSessions();
         });
 
         async function updateBook(sessionId, card) {
             const bookTitle = card.querySelector('[data-book-title]').value;
             const bookAuthor = card.querySelector('[data-book-author]').value;
+            if (card.getAttribute('aria-busy') === 'true') return;
+            card.setAttribute('aria-busy', 'true');
             try {
                 const res = await fetch(`/api/admin/seminar_sessions/${sessionId}/update_book`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ book_title: bookTitle, book_author: bookAuthor }),
                 });
-                const data = await res.json();
-                if (data.status !== 'success') alert('저장 실패: ' + (data.message || '오류'));
-            } catch (err) { alert('오류: ' + err.message); }
+                let data = {};
+                try { data = await res.json(); } catch (_) { /* non-JSON */ }
+                if (!res.ok || data.status !== 'success') lmsToast('저장 실패: ' + (data.message || '오류'), {type:'error'});
+            } catch (err) { lmsToast('오류: ' + err.message, {type:'error'}); }
+            finally { card.removeAttribute('aria-busy'); }
         }
 
         async function openTopics(sessionId, btn) {
-            btn.disabled = true;
-            try {
-                const res = await fetch(`/api/admin/seminar_sessions/${sessionId}/open_topics`, { method: 'POST' });
-                const data = await res.json();
-                if (!res.ok || data.status !== 'success') throw new Error(data.message || '발제문 개설 실패');
-                location.reload();
-            } catch (err) {
-                alert(err.message);
-                btn.disabled = false;
-            }
+            const res = await lmsMutate(btn, `/api/admin/seminar_sessions/${sessionId}/open_topics`, { errorMessage: '발제문 개설 실패' });
+            if (res.ok) await refreshSessions();
         }
 
         function copyText(value) {
-            navigator.clipboard.writeText(value).then(() => alert('링크를 복사했습니다.'));
+            lmsCopyText(value);
         }
 
-        async function toggleTopics(eventId) {
-            const res = await fetch(`/api/admin/topic_events/${eventId}/toggle_active`, { method: 'POST' });
-            const data = await res.json();
-            if (!res.ok) return alert(data.error || '상태 변경 실패');
-            location.reload();
+        async function toggleTopics(eventId, btn) {
+            const res = await lmsMutate(btn, `/api/admin/topic_events/${eventId}/toggle_active`, { errorMessage: '상태 변경 실패' });
+            if (res.ok) await refreshSessions();
         }
 
         async function addAttendee(sessionId, btn) {
             const wrap = btn.parentElement;
             const sel = wrap.querySelector('.add-attendee-select');
             const memberId = sel.value;
-            if (!memberId) { alert('멤버를 선택해주세요.'); return; }
+            if (!memberId) { lmsToast('멤버를 선택해주세요.', {type:'error'}); return; }
             const memberName = sel.options[sel.selectedIndex].text.split(' (')[0];
             btn.disabled = true;
             try {
@@ -202,14 +187,14 @@
                     }
                     sel.value = '';
                 } else {
-                    alert('추가 실패: ' + (data.message || '오류'));
+                    lmsToast('추가 실패: ' + (data.message || '오류'), {type:'error'});
                 }
-            } catch (err) { alert('오류: ' + err.message); }
+            } catch (err) { lmsToast('오류: ' + err.message, {type:'error'}); }
             finally { btn.disabled = false; }
         }
 
         async function removeAttendee(sessionId, memberId, btn) {
-            if (!confirm('이 멤버를 명단에서 제거할까요?')) return;
+            if (!await lmsConfirm('이 멤버를 명단에서 제거할까요?')) return;
             try {
                 const res = await fetch(`/api/admin/seminar_sessions/${sessionId}/remove_attendee`, {
                     method: 'POST',
@@ -220,16 +205,16 @@
                 if (data.status === 'success') {
                     btn.closest('[data-member-id]').remove();
                 } else {
-                    alert('제거 실패: ' + (data.message || '오류'));
+                    lmsToast('제거 실패: ' + (data.message || '오류'), {type:'error'});
                 }
-            } catch (err) { alert('오류: ' + err.message); }
+            } catch (err) { lmsToast('오류: ' + err.message, {type:'error'}); }
         }
 
         async function saveVoteWindow(sessionId, btn) {
             const card = btn.closest('[data-session-id]');
             const openVal = card.querySelector('.vote-open-input').value;
             const closeVal = card.querySelector('.vote-close-input').value;
-            if (!openVal || !closeVal) { alert('오픈/마감 시각을 모두 입력해주세요.'); return; }
+            if (!openVal || !closeVal) { lmsToast('오픈/마감 시각을 모두 입력해주세요.', {type:'error'}); return; }
             try {
                 const res = await fetch(`/api/admin/seminar_sessions/${sessionId}/update_voting_window`, {
                     method: 'POST',
@@ -240,14 +225,14 @@
                 if (data.status !== 'success') throw new Error(data.message || '저장 실패');
                 card.querySelector('.vote-open-input').value = data.voting_open_at_input;
                 card.querySelector('.vote-close-input').value = data.voting_close_at_input;
-                alert('투표 시간이 저장되었습니다. (페이지를 새로고침하면 상태도 갱신됩니다)');
+                lmsToast('투표 시간이 저장되었습니다. ', {type:'success'});
             } catch (err) {
-                alert('오류: ' + err.message);
+                lmsToast('오류: ' + err.message, {type:'error'});
             }
         }
 
         async function resetVoteWindow(sessionId, btn) {
-            if (!confirm('이 회차의 투표 시간을 기본 규칙(전주 금 18:00 ~ 전주 일 23:59)으로 되돌리시겠습니까?')) return;
+            if (!await lmsConfirm('이 회차의 투표 시간을 기본 규칙(전주 금 18:00 ~ 전주 일 23:59)으로 되돌리시겠습니까?')) return;
             const card = btn.closest('[data-session-id]');
             try {
                 const res = await fetch(`/api/admin/seminar_sessions/${sessionId}/update_voting_window`, {
@@ -259,9 +244,9 @@
                 if (data.status !== 'success') throw new Error(data.message || '되돌리기 실패');
                 card.querySelector('.vote-open-input').value = data.voting_open_at_input;
                 card.querySelector('.vote-close-input').value = data.voting_close_at_input;
-                alert('기본 규칙으로 되돌렸습니다.');
+                lmsToast('기본 규칙으로 되돌렸습니다.', {type:'success'});
             } catch (err) {
-                alert('오류: ' + err.message);
+                lmsToast('오류: ' + err.message, {type:'error'});
             }
         }
 
@@ -278,12 +263,22 @@
                         btn.className = 'ui-btn ui-btn-sm';
                     }
                 } else {
-                    alert('실패: ' + (data.message || '오류'));
+                    lmsToast('실패: ' + (data.message || '오류'), {type:'error'});
                 }
             } catch (err) {
-                alert('오류: ' + err.message);
+                lmsToast('오류: ' + err.message, {type:'error'});
             }
         }
+        ['toggleSession', 'saveVoteWindow', 'resetVoteWindow', 'removeAttendee'].forEach((name) => {
+            const original = window[name];
+            window[name] = async function (...args) {
+                const btn = args[args.length - 1];
+                if (btn && btn.getAttribute && btn.getAttribute('aria-busy') === 'true') return;
+                if (btn && btn.setAttribute) btn.setAttribute('aria-busy', 'true');
+                try { return await original.apply(this, args); }
+                finally { if (btn && btn.removeAttribute) btn.removeAttribute('aria-busy'); }
+            };
+        });
     </script>
 
 {% endblock %}

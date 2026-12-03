@@ -37,6 +37,7 @@
   </form>
 </section>
 
+<div id="handover-forms">
 {% for form in forms %}
 <section class="eg-panel handover-form-card" style="margin-bottom:24px" data-form-id="{{ form.id }}">
   <div class="lms-toolbar" style="margin-bottom:16px">
@@ -160,28 +161,19 @@
   <p class="eg-muted">아직 생성된 인수인계 설문이 없습니다. 위 폼에서 첫 설문을 만들어보세요.</p>
 </section>
 {% endfor %}
+</div>
 {% endblock %}
 
 {% block scripts %}
 {{ super() }}
 <script>
 (function() {
-  function setNotice(message, reload) {
-    if (reload) {
-      sessionStorage.setItem('handover-admin-status', message);
-      location.reload();
-      return;
-    }
+  function setNotice(message) {
     var el = document.getElementById('handover-admin-status');
     if (!el) return;
     el.textContent = message;
     el.hidden = false;
     el.scrollIntoView({ block: 'nearest' });
-  }
-  var prev = sessionStorage.getItem('handover-admin-status');
-  if (prev) {
-    sessionStorage.removeItem('handover-admin-status');
-    setNotice(prev, false);
   }
   function csrfToken() {
     var meta = document.querySelector('meta[name="lms-csrf"]');
@@ -209,128 +201,109 @@
     }
     throw new Error('클립보드 복사를 지원하지 않는 환경입니다.');
   }
+  function refreshForms() { return lmsRefreshSection('#handover-forms'); }
+  async function guarded(btn, fn) {
+    if (btn.disabled || btn.getAttribute('aria-busy') === 'true') return;
+    btn.setAttribute('aria-busy', 'true');
+    btn.disabled = true;
+    try { await fn(); }
+    catch (err) { setNotice(err.message); lmsToast(err.message, {type: 'error'}); }
+    finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+  }
 
-  var createForm = document.getElementById('handover-create-form');
-  if (createForm) {
-    createForm.addEventListener('submit', async function(e) {
+  document.addEventListener('submit', async function(e) {
+    var createForm = e.target.closest('#handover-create-form');
+    var linkForm = e.target.closest('.link-handover-email');
+    if (createForm) {
       e.preventDefault();
       var fd = new FormData(createForm);
-      try {
+      var submit = e.submitter || createForm.querySelector('[type="submit"]');
+      guarded(submit, async function() {
         var result = await postJson('/api/admin/handover/create', {
           title: fd.get('title') || '',
           term_label: fd.get('term_label') || ''
         });
+        var note = '인수인계 설문을 만들었습니다.';
         try {
           await copyText(result.share_url);
-          setNotice('인수인계 설문을 만들고 공유 링크를 복사했습니다.', true);
-        } catch (err) {
-          setNotice('인수인계 설문을 만들었습니다.', true);
-        }
-      } catch (err) {
-        setNotice(err.message, false);
-      }
-    });
-  }
-
-  document.querySelectorAll('.copy-handover-link').forEach(function(btn) {
-    btn.addEventListener('click', async function() {
-      try {
-        await copyText(btn.dataset.url || '');
-        setNotice('공유 링크를 클립보드에 복사했습니다.', false);
-      } catch (err) {
-        setNotice('링크를 직접 선택해 복사해주세요.', false);
-      }
-    });
+          note = '인수인계 설문을 만들고 공유 링크를 복사했습니다.';
+        } catch (err) { /* clipboard unavailable */ }
+        createForm.reset();
+        await refreshForms();
+        setNotice(note);
+        lmsToast(note, {type: 'success'});
+      });
+    } else if (linkForm) {
+      e.preventDefault();
+      var memberId = linkForm.elements.member_id.value;
+      guarded(linkForm.querySelector('button'), async function() {
+        var result = await postJson('/api/admin/members/' + encodeURIComponent(memberId) + '/knu-email', {
+          knu_email: linkForm.dataset.email,
+          only_if_unlinked: true
+        });
+        if (result.status !== 'success') throw new Error('학교 메일을 연결하지 못했습니다.');
+        await refreshForms();
+        setNotice('계정에 학교 메일을 연결했습니다.');
+        lmsToast('계정에 학교 메일을 연결했습니다.', {type: 'success'});
+      });
+    }
   });
 
-  document.querySelectorAll('.copy-wiki-draft').forEach(function(btn) {
-    btn.addEventListener('click', async function() {
+  document.addEventListener('click', async function(e) {
+    var btn;
+    if ((btn = e.target.closest('.copy-handover-link'))) {
+      try {
+        await copyText(btn.dataset.url || '');
+        setNotice('공유 링크를 클립보드에 복사했습니다.');
+      } catch (err) {
+        setNotice('링크를 직접 선택해 복사해주세요.');
+      }
+    } else if ((btn = e.target.closest('.copy-wiki-draft'))) {
       var target = document.getElementById(btn.dataset.target || '');
       if (!target) return;
       try {
         await copyText(target.value || '');
-        setNotice('위키용 초안을 클립보드에 복사했습니다. 운영진 위키에 바로 붙여넣으세요.', false);
+        setNotice('위키용 초안을 클립보드에 복사했습니다. 운영진 위키에 바로 붙여넣으세요.');
       } catch (err) {
         target.closest('details')?.setAttribute('open', '');
         target.focus();
         target.select();
-        setNotice('위키용 초안을 선택했습니다. Ctrl+C로 복사해주세요.', false);
+        setNotice('위키용 초안을 선택했습니다. Ctrl+C로 복사해주세요.');
       }
-    });
-  });
-
-  document.querySelectorAll('.copy-handover-email').forEach(function(btn) {
-    btn.addEventListener('click', async function() {
+    } else if ((btn = e.target.closest('.copy-handover-email'))) {
       try {
         await copyText(btn.dataset.email);
-        setNotice('학교 메일을 복사했습니다.', false);
+        setNotice('학교 메일을 복사했습니다.');
       } catch (err) {
-        setNotice('학교 메일 주소를 직접 선택해 복사해주세요.', false);
+        setNotice('학교 메일 주소를 직접 선택해 복사해주세요.');
       }
-    });
-  });
-
-  document.querySelectorAll('.link-handover-email').forEach(function(form) {
-    form.addEventListener('submit', async function(event) {
-      event.preventDefault();
-      var memberId = form.elements.member_id.value;
-      var button = form.querySelector('button');
-      button.disabled = true;
-      try {
-        var result = await postJson('/api/admin/members/' + encodeURIComponent(memberId) + '/knu-email', {
-          knu_email: form.dataset.email,
-          only_if_unlinked: true
-        });
-        if (result.status !== 'success') throw new Error('학교 메일을 연결하지 못했습니다.');
-        setNotice('계정에 학교 메일을 연결했습니다.', true);
-      } catch (err) {
-        setNotice(err.message, false);
-        button.disabled = false;
-      }
-    });
-  });
-
-  document.querySelectorAll('.toggle-handover-status').forEach(function(btn) {
-    btn.addEventListener('click', async function() {
-      try {
+    } else if ((btn = e.target.closest('.toggle-handover-status'))) {
+      guarded(btn, async function() {
         await postJson('/api/admin/handover/' + encodeURIComponent(btn.dataset.id) + '/status', {
           status: btn.dataset.status
         });
-        setNotice('설문 상태를 변경했습니다.', true);
-      } catch (err) {
-        setNotice(err.message, false);
-      }
-    });
-  });
-
-  document.querySelectorAll('.delete-handover-response').forEach(function(btn) {
-    btn.addEventListener('click', async function() {
-      if (!confirm('이 인수인계 응답을 삭제할까요? 삭제 후 되돌릴 수 없습니다.')) return;
-      try {
-        await postJson('/api/admin/handover/responses/' + encodeURIComponent(btn.dataset.id) + '/delete', {});
-        setNotice('응답을 삭제했습니다.', true);
-      } catch (err) {
-        setNotice(err.message, false);
-      }
-    });
-  });
-
-  document.querySelectorAll('.handover-form-card').forEach(function(card) {
-    var buttons = card.querySelectorAll('.handover-role-filter');
-    var groups = card.querySelectorAll('.handover-role-group');
-    buttons.forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        var role = btn.dataset.role;
-        buttons.forEach(function(b) {
-          var active = b === btn;
-          b.classList.toggle('lms-button-primary', active);
-          b.setAttribute('aria-pressed', String(active));
-        });
-        groups.forEach(function(g) {
-          g.hidden = role !== 'ALL' && g.dataset.roleGroup !== role;
-        });
+        await refreshForms();
+        setNotice('설문 상태를 변경했습니다.');
       });
-    });
+    } else if ((btn = e.target.closest('.delete-handover-response'))) {
+      if (!await lmsConfirm('이 인수인계 응답을 삭제할까요? 삭제 후 되돌릴 수 없습니다.', {danger: true})) return;
+      guarded(btn, async function() {
+        await postJson('/api/admin/handover/responses/' + encodeURIComponent(btn.dataset.id) + '/delete', {});
+        await refreshForms();
+        setNotice('응답을 삭제했습니다.');
+      });
+    } else if ((btn = e.target.closest('.handover-role-filter'))) {
+      var card = btn.closest('.handover-form-card');
+      var role = btn.dataset.role;
+      card.querySelectorAll('.handover-role-filter').forEach(function(b) {
+        var active = b === btn;
+        b.classList.toggle('lms-button-primary', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      card.querySelectorAll('.handover-role-group').forEach(function(g) {
+        g.hidden = role !== 'ALL' && g.dataset.roleGroup !== role;
+      });
+    }
   });
 })();
 </script>

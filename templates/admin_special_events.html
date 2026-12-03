@@ -66,7 +66,7 @@
         </div>
 
         <!-- 목록 -->
-        <div class="ops-panel rounded-lg p-5">
+        <div id="special-events-list" class="ops-panel rounded-lg p-5">
             <h2 class="text-lg font-bold ops-accent mb-3">전체 이벤트</h2>
             {% if events %}
             <div class="overflow-x-auto">
@@ -122,40 +122,35 @@
 <script>
     document.getElementById('newEventForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const fd = new FormData(e.target);
-        const payload = Object.fromEntries(fd.entries());
-        const res = await fetch('/api/admin/special_events/create', {
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify(payload)
+        const form = e.target;
+        const payload = Object.fromEntries(new FormData(form).entries());
+        const submit = e.submitter || form.querySelector('[type="submit"]');
+        const res = await lmsMutate(submit, '/api/admin/special_events/create', {
+            body: payload, successMessage: '행사를 만들었습니다.', errorMessage: '행사를 만들지 못했습니다.',
         });
-        const r = await res.json();
-        if (r.status === 'success') location.reload();
-        else alert('실패: ' + (r.message || '오류'));
+        if (res.ok) { form.reset(); await lmsRefreshSection('#special-events-list'); }
     });
 
-    document.querySelectorAll('.toggle-active').forEach(cb => {
-        cb.addEventListener('change', async () => {
-            const tr = cb.closest('tr');
-            const id = tr.dataset.eventId;
-            const res = await fetch(`/api/admin/special_events/${id}/update`, {
-                method:'POST', headers:{'Content-Type':'application/json'},
-                body: JSON.stringify({ is_active: cb.checked })
-            });
-            const r = await res.json();
-            if (r.status !== 'success') { alert('실패: ' + (r.message || '오류')); cb.checked = !cb.checked; }
+    document.addEventListener('change', async (e) => {
+        const cb = e.target.closest('.toggle-active');
+        if (!cb) return;
+        const id = cb.closest('tr').dataset.eventId;
+        const wanted = cb.checked;
+        const res = await lmsMutate(cb, `/api/admin/special_events/${id}/update`, {
+            body: { is_active: wanted }, errorMessage: '상태를 바꾸지 못했습니다.',
+            onRollback: () => { cb.checked = !wanted; },
         });
+        if (res.aborted) cb.checked = !wanted;
     });
 
-    document.querySelectorAll('.delete-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            const tr = btn.closest('tr');
-            const id = tr.dataset.eventId;
-            if (!confirm('이벤트와 모든 참여 기록이 삭제됩니다. 계속할까요?')) return;
-            const res = await fetch(`/api/admin/special_events/${id}/delete`, { method:'POST' });
-            const r = await res.json();
-            if (r.status === 'success') tr.remove();
-            else alert('실패: ' + (r.message || '오류'));
-        });
+    document.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.delete-btn');
+        if (!btn) return;
+        const tr = btn.closest('tr');
+        const id = tr.dataset.eventId;
+        if (!await lmsConfirm('이벤트와 모든 참여 기록이 삭제됩니다. 계속할까요?', {danger: true})) return;
+        const res = await lmsMutate(btn, `/api/admin/special_events/${id}/delete`, { errorMessage: '삭제하지 못했습니다.' });
+        if (res.ok) { tr.remove(); lmsToast('행사를 삭제했습니다.', {type:'success'}); }
     });
     </script>
 

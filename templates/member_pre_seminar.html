@@ -274,7 +274,7 @@
         onExit:function(){session=null;srcP=null;edit.disabled=false;edit.textContent='편집하기';whenIdle(function(){source().catch(function(){});});}
       });
       edit.textContent='편집 중';
-    }).catch(function(){starting=false;edit.disabled=false;edit.textContent='편집하기';alert('편집기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');});
+    }).catch(function(){starting=false;edit.disabled=false;edit.textContent='편집하기';lmsToast('편집기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', {type:'error'});});
   }
   edit.addEventListener('click',function(){start({});});
   /* click anywhere on the document text to edit in place (keeps toggles + scroll as they are) */

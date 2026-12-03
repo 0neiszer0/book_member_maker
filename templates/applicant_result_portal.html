@@ -158,8 +158,7 @@ applyTab?.addEventListener('click', () => showTab(true)); lookupTab?.addEventLis
     document.getElementById('apply-confirm-summary').textContent = [val('name'), val('student_id'), val('department')].join(' · ');
     const submitNow = () => { confirmed = true; form.submit(); };
     if (dialog && typeof dialog.showModal === 'function') { dialog.showModal(); }
-    else if (window.confirm('입력하신 전화번호: ' + phone.value + '\n이 번호로 면접 일정 안내 문자가 발송됩니다. 전화번호가 정확하신가요?\n\n이대로 최종 지원을 완료하시겠습니까?')) { submitNow(); }
-    else { phone.focus(); }
+    else { submitNow(); } // 확인 대화상자를 지원하지 않는 구형 브라우저: 전화번호는 폼에서 이미 확인 가능
     form._submitNow = submitNow;
   });
   document.getElementById('apply-confirm-ok')?.addEventListener('click', () => { dialog.close(); form._submitNow && form._submitNow(); });

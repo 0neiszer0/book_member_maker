@@ -16,7 +16,7 @@
   </form>
 </section>
 
-<section class="eg-panel" style="margin-top:16px">
+<section id="brick-projects" class="eg-panel" style="margin-top:16px">
   <h2>벽돌책 진행 현황</h2>
   {% for row in projects %}<div class="eg-comment"><strong>{{ row.title }}</strong><p class="eg-muted">{{ row.book.title }} · 상태 {{ row.status }}{% if row.application_count is defined %} · 지원 {{ row.application_count }}명{% endif %}</p><div class="eg-actions">{% if row.recruitment %}<button class="lms-button copy" data-url="{{ row.recruitment.share_url }}">모집 링크</button>{% endif %}{% if row.review_form %}<button class="lms-button copy" data-url="{{ row.review_form.share_url }}">후기 링크</button>{% endif %}{% if row.status=='recruiting' %}<button class="lms-button lms-button-primary project-status" data-id="{{ row.id }}" data-status="active">모집 확정·시작</button>{% elif row.status=='active' %}<button class="lms-button lms-button-primary project-status" data-id="{{ row.id }}" data-status="completed">종료·후기 열기</button>{% endif %}</div>
   {% if row.applications %}<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:800">지원자 {{ row.applications|length }}명 보기</summary>{% for application in row.applications %}<div class="eg-comment"><strong>{{ application.member.name }}</strong><span class="eg-muted"> · {{ application.member.department or '학과 미입력' }} {{ application.member.student_id or '' }} · {{ application.status }}</span><p style="white-space:pre-wrap">{{ application.motivation }}</p><div class="eg-actions"><button class="lms-button lms-button-primary application-status" data-id="{{ application.id }}" data-status="accepted">선정</button><button class="lms-button application-status" data-id="{{ application.id }}" data-status="rejected">미선정</button></div></div>{% endfor %}</details>{% endif %}
@@ -24,12 +24,14 @@
 </section>
 <p id="engagement-admin-status" class="eg-admin-status" role="status" hidden></p>
 <script>
-function engagementNotice(message, reload=false){if(reload){sessionStorage.setItem('engagement-admin-status',message);location.reload();return}const status=document.getElementById('engagement-admin-status');status.textContent=message;status.hidden=false;status.scrollIntoView({block:'nearest'})}
-const previousNotice=sessionStorage.getItem('engagement-admin-status');if(previousNotice){sessionStorage.removeItem('engagement-admin-status');engagementNotice(previousNotice)}
-async function sendForm(url, data){const r=await fetch(url,{method:'POST',headers:{'X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content},body:data});const j=await r.json();if(!r.ok)throw new Error(j.error||'처리하지 못했습니다.');return j}
-document.querySelectorAll('.copy').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.url);b.textContent='복사됨';engagementNotice('링크를 복사했습니다.')}catch(x){engagementNotice('링크를 복사하지 못했습니다.')}});
-document.querySelector('#brick-form')?.addEventListener('submit',async e=>{e.preventDefault();try{const j=await sendForm('/api/admin/brick-projects',new FormData(e.target));await navigator.clipboard.writeText(j.url);engagementNotice('모집을 열고 링크를 복사했습니다.',true)}catch(x){engagementNotice(x.message)}});
-document.querySelectorAll('.project-status').forEach(b=>b.onclick=async()=>{try{const f=new FormData();f.set('status',b.dataset.status);await sendForm(`/api/admin/brick-projects/${b.dataset.id}/status`,f);engagementNotice('프로젝트 상태를 변경했습니다.',true)}catch(x){engagementNotice(x.message)}});
-document.querySelectorAll('.application-status').forEach(b=>b.onclick=async()=>{try{const f=new FormData();f.set('status',b.dataset.status);await sendForm(`/api/admin/brick-applications/${b.dataset.id}/status`,f);engagementNotice('지원자 상태를 변경했습니다.',true)}catch(x){engagementNotice(x.message)}});
+function engagementNotice(message){const status=document.getElementById('engagement-admin-status');status.textContent=message;status.hidden=false;status.scrollIntoView({block:'nearest'})}
+async function sendForm(url, data){const r=await fetch(url,{method:'POST',headers:{'X-App-CSRF':document.querySelector('meta[name="lms-csrf"]').content},body:data});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.error||'처리하지 못했습니다.');return j}
+async function guardedAction(b,fn){if(b.disabled||b.getAttribute('aria-busy')==='true')return;b.disabled=true;b.setAttribute('aria-busy','true');try{await fn()}catch(x){engagementNotice(x.message);lmsToast(x.message,{type:'error'})}finally{b.disabled=false;b.removeAttribute('aria-busy')}}
+document.addEventListener('click',e=>{let b;
+if((b=e.target.closest('.copy'))){lmsCopyText(b.dataset.url).then(ok=>{if(ok){b.textContent='복사됨';engagementNotice('링크를 복사했습니다.')}else engagementNotice('링크를 복사하지 못했습니다.')})}
+else if((b=e.target.closest('.project-status'))){guardedAction(b,async()=>{const f=new FormData();f.set('status',b.dataset.status);await sendForm(`/api/admin/brick-projects/${b.dataset.id}/status`,f);await lmsRefreshSection('#brick-projects');engagementNotice('프로젝트 상태를 변경했습니다.')})}
+else if((b=e.target.closest('.application-status'))){guardedAction(b,async()=>{const f=new FormData();f.set('status',b.dataset.status);await sendForm(`/api/admin/brick-applications/${b.dataset.id}/status`,f);await lmsRefreshSection('#brick-projects');engagementNotice('지원자 상태를 변경했습니다.')})}
+});
+document.addEventListener('submit',e=>{const form=e.target.closest('#brick-form');if(!form)return;e.preventDefault();guardedAction(e.submitter||form.querySelector('[type="submit"]'),async()=>{const j=await sendForm('/api/admin/brick-projects',new FormData(form));let copied=false;try{await navigator.clipboard.writeText(j.url);copied=true}catch(x){}form.reset();await lmsRefreshSection('#brick-projects');engagementNotice(copied?'모집을 열고 링크를 복사했습니다.':'모집을 열었습니다.')})});
 </script>
 {% endblock %}

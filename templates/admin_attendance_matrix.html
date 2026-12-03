@@ -168,21 +168,15 @@
             const name = document.getElementById('tName').value.trim();
             const start = document.getElementById('tStart').value;
             const end = document.getElementById('tEnd').value;
-            if (!name || !start || !end) { alert('학기명과 첫·마지막 세미나 날짜를 모두 입력해주세요.'); return; }
-            try {
-                const res = await fetch('/api/admin/seminar_terms/create', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, start_date: start, end_date: end }),
-                });
-                const result = await res.json();
-                if (!res.ok || result.status !== 'success') throw new Error(result.message || '학기 추가 실패');
-                // 새 학기가 선택된 상태로 리로드
-                const termId = result.term ? result.term.id : (result.term_id || '');
-                window.location.href = '?term_id=' + encodeURIComponent(termId);
-            } catch (err) {
-                alert('오류: ' + err.message);
-            }
+            if (!name || !start || !end) { lmsToast('학기명과 첫·마지막 세미나 날짜를 모두 입력해주세요.', {type:'error'}); return; }
+            const res = await lmsMutate(document.getElementById('saveTermBtn'), '/api/admin/seminar_terms/create', {
+                body: { name, start_date: start, end_date: end }, errorMessage: '학기를 추가하지 못했습니다.',
+            });
+            if (!res.ok) return;
+            const result = res.data || {};
+            // 새 학기가 선택된 상태로 이동
+            const termId = result.term ? result.term.id : (result.term_id || '');
+            window.location.assign('?term_id=' + encodeURIComponent(termId));
         });
 
         // --- 표시 옵션: 비활성 숨기기 / 정렬 ---

@@ -1,7 +1,9 @@
 (() => {
  const csrf=document.querySelector('meta[name="lms-csrf"]')?.content;if(!csrf)return;
  async function api(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-App-CSRF':csrf},body:JSON.stringify(data)});const j=await r.json();if(!r.ok||j.accepted===false)throw Error(j.message||'저장하지 못했습니다. 다른 변경이 있는지 새로고침해 확인해주세요.');return j;}
- async function act(button,output,fn){if(button.disabled)return;button.disabled=true;try{await fn();location.reload();}catch(e){output.textContent=e.message;button.disabled=false;}}
+ async function refresh(){const r=await lmsRefreshSection('#lms-content');if(r.ok)init();return r.ok}
+ async function act(button,output,fn){if(button.disabled||button.getAttribute('aria-busy')==='true')return;button.disabled=true;button.setAttribute('aria-busy','true');try{await fn();await refresh();}catch(e){if(output)output.textContent=e.message;if(window.lmsToast)lmsToast(e.message,{type:'error'});}finally{button.disabled=false;button.removeAttribute('aria-busy');}}
+ function init(){
  document.querySelectorAll('[data-role-form]').forEach(form=>form.onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));data.capabilities=[...form.querySelectorAll('[name=capability]:checked')].map(x=>x.value);data.is_active=form.elements.is_active.checked;act(form.querySelector('button'),form.querySelector('[role=status]'),()=>api('/api/operations/roles',data));});
  const editor=document.getElementById('officer-editor');
  if(editor){const list=document.getElementById('officer-rows'),template=document.getElementById('officer-row'),save=document.getElementById('save-officers');
@@ -13,4 +15,6 @@
  if(form){const show=()=>{form.querySelector('[data-weekday]').hidden=form.elements.frequency.value!=='weekly';form.querySelector('[data-monthday]').hidden=form.elements.frequency.value!=='monthly';};form.elements.frequency.onchange=show;show();form.onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));data.role_ids=[...form.querySelectorAll('[name=role_ids]:checked')].map(x=>x.value);data.member_ids=[...form.querySelectorAll('[name=member_ids]:checked')].map(x=>Number(x.value));act(form.querySelector('button'),form.querySelector('[role=status]'),()=>api('/api/operations/terms/'+form.closest('[data-term-id]').dataset.termId+'/rules',data));};}
  document.querySelectorAll('[data-pause-rule]').forEach(button=>button.onclick=()=>act(button,document.getElementById('operation-status'),()=>api('/api/operations/terms/'+button.closest('[data-term-id]').dataset.termId+'/rules',{id:button.dataset.pauseRule,is_active:button.dataset.active==='true'})));
  document.querySelectorAll('[data-complete-task]').forEach(button=>button.onclick=()=>{act(button,document.getElementById('operation-status'),()=>api('/api/operations/tasks/'+button.dataset.completeTask+'/complete',{}));});
+ }
+ init();
 })();

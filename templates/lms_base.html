@@ -11,7 +11,7 @@
 {% if not lms_isolated_auth|default(false) %}<link rel="stylesheet" href="{{ url_for('static',filename='quick_search.css') }}">{% endif %}
 {% if not lms_isolated_auth|default(false) %}<script defer src="{{ url_for('static',filename='member_notifications.js') }}"></script>{% endif %}
 {% block head %}{% endblock %}
-{% if not lms_isolated_auth|default(false) %}<script defer src="{{ url_for('static',filename='lms_navigation.js') }}"></script>{% endif %}
+{% if not lms_isolated_auth|default(false) %}<script defer src="{{ url_for('static',filename='lms_action.js') }}"></script><script defer src="{{ url_for('static',filename='lms_navigation.js') }}"></script>{% endif %}
 <script defer src="{{ url_for('static',filename='lms_flash.js') }}"></script>
 {% if not lms_isolated_auth|default(false) %}<script defer src="{{ url_for('static',filename='quick_search.js') }}"></script>{% endif %}
 </head><body class="lms-page lms-nav-expanded {% if lms_isolated_auth|default(false) %}lms-isolated-auth{% endif %} {% if lms_course %}lms-course-page{% endif %} {% if lms_aside %}lms-has-aside{% endif %} {% if lms_page == 'dashboard' %}lms-dashboard-page{% endif %}" data-lms-page="{{ lms_page|default('content') }}">

@@ -48,7 +48,7 @@
         const payload = await response.json();
         if (!response.ok || payload.status !== 'success') throw new Error(payload.message || '저장하지 못했습니다.');
         button.textContent = '저장됨'; setTimeout(function(){button.textContent='저장';},1100);
-      } catch(error) { alert(error.message); button.textContent = '다시 저장'; }
+      } catch(error) { lmsToast(error.message, {type:'error'}); button.textContent = '다시 저장'; }
       finally { button.disabled = false; }
     });
   </script>

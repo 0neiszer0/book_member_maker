@@ -82,7 +82,7 @@
                 savedMeta = JSON.stringify([document.getElementById('dateInput').value, document.getElementById('bookTitle').value]);
                 if (confirmAttendance) confirmAttendance.checked = false;
                 document.getElementById('save-status').textContent = shouldConfirm ? '편성을 저장하고 현재 배정 인원을 실제 참석으로 확정했습니다.' : '날짜·도서명·발제자·조 편성을 저장했습니다. 실제 출석 상태는 변경하지 않았습니다.';
-            } catch (error) { alert(error.message); }
+            } catch (error) { lmsToast(error.message, {type:'error'}); }
             finally {
                 button.disabled = false;
                 document.getElementById('groupsContainer').inert = false;
@@ -106,20 +106,17 @@
                 document.getElementById('record-image-download').href = image;
                 document.getElementById('record-image-modal').style.display = 'flex';
                 document.getElementById('record-image-close').focus();
-            } catch (error) { alert(error.message); }
+            } catch (error) { lmsToast(error.message, {type:'error'}); }
             finally { button.disabled = false; document.getElementById('groupsContainer').inert = false; editorBusy = false; }
         }
         document.getElementById('capture-groups').addEventListener('click', captureSavedGroups);
-        document.getElementById('delete-history').addEventListener('click', async () => {
-            if (!confirm('이 세미나 기록을 영구 삭제하시겠습니까? 되돌릴 수 없습니다.')) return;
-            try {
-                const response = await fetch('/api/admin/history/' + data.historyId + '/delete', {method:'POST'});
-                const result = await response.json();
-                if (!response.ok || result.status !== 'success') throw new Error(result.message || '삭제하지 못했습니다.');
-                historyDeleted = true;
-                editor.markSaved();
-                window.location.href = '{{ url_for("records_seminars") }}';
-            } catch (error) { alert(error.message); }
+        document.getElementById('delete-history').addEventListener('click', async (event) => {
+            if (!await lmsConfirm('이 세미나 기록을 영구 삭제하시겠습니까? 되돌릴 수 없습니다.', {danger: true})) return;
+            const res = await lmsMutate(event.currentTarget, '/api/admin/history/' + data.historyId + '/delete', { errorMessage: '삭제하지 못했습니다.' });
+            if (!res.ok) return;
+            historyDeleted = true;
+            editor.markSaved();
+            window.location.assign('{{ url_for("records_seminars") }}');
         });
         const modal = document.getElementById('record-image-modal');
         const closeModal = () => { modal.style.display = 'none'; };

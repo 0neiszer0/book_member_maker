@@ -17,9 +17,9 @@
         {{ records_nav('brick') }}
 
         <div class="records-toolbar">{{ term_filter(terms, selected_term_id, 'records_brick_books') }}
-            <span class="records-summary">{{ books|length }}권</span>
+            <span id="books-list-count" class="records-summary">{{ books|length }}권</span>
         </div>
-        <div class="records-directory">
+        <div id="books-list" class="records-directory">
             {% for b in books %}
             <a href="{{ url_for('records_brick_book_detail', book_id=b.id) }}"
                 class="records-card">
@@ -60,15 +60,16 @@
     <script>
         document.getElementById('newBookForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const fd = new FormData(e.target);
-            const res = await fetch('/api/admin/brick_books/create', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(Object.fromEntries(fd.entries())),
+            const form = e.target;
+            const payload = Object.fromEntries(new FormData(form).entries());
+            const submit = e.submitter || form.querySelector('[type="submit"]');
+            const res = await lmsMutate(submit, '/api/admin/brick_books/create', {
+                body: payload, successMessage: '등록했습니다.', errorMessage: '등록하지 못했습니다.',
             });
-            const data = await res.json();
-            if (data.status === 'success') window.location.reload();
-            else alert('실패: ' + (data.message || '오류'));
+            if (!res.ok) return;
+            form.reset();
+            document.getElementById('newBookModal').close();
+            await lmsRefreshSection('#books-list, #books-list-count');
         });
     </script>
 </div>

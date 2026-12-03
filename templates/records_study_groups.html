@@ -17,9 +17,9 @@
         {{ records_nav('study') }}
 
         <div class="records-toolbar">{{ term_filter(terms, selected_term_id, 'records_study_groups') }}
-            <span class="records-summary">{{ groups|length }}개</span>
+            <span id="groups-list-count" class="records-summary">{{ groups|length }}개</span>
         </div>
-        <div class="records-directory">
+        <div id="groups-list" class="records-directory">
             {% for g in groups %}
             <a href="{{ url_for('records_study_group_detail', group_id=g.id) }}"
                 class="records-card">
@@ -60,15 +60,16 @@
     <script>
         document.getElementById('newGroupForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const fd = new FormData(e.target);
-            const res = await fetch('/api/admin/study_groups/create', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(Object.fromEntries(fd.entries())),
+            const form = e.target;
+            const payload = Object.fromEntries(new FormData(form).entries());
+            const submit = e.submitter || form.querySelector('[type="submit"]');
+            const res = await lmsMutate(submit, '/api/admin/study_groups/create', {
+                body: payload, successMessage: '등록했습니다.', errorMessage: '등록하지 못했습니다.',
             });
-            const data = await res.json();
-            if (data.status === 'success') window.location.reload();
-            else alert('실패: ' + (data.message || '오류'));
+            if (!res.ok) return;
+            form.reset();
+            document.getElementById('newGroupModal').close();
+            await lmsRefreshSection('#groups-list, #groups-list-count');
         });
     </script>
 </div>

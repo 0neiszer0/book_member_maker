@@ -192,13 +192,11 @@
             }
         });
         document.getElementById('rebuild-matrix').addEventListener('click', async (event) => {
-            if (!confirm('전체 세미나 이력을 기준으로 만남 횟수와 마지막 만남일을 다시 계산할까요?')) return;
-            event.currentTarget.disabled = true;
-            const response = await fetch('/api/admin/bookclub/rebuild_matrix', { method: 'POST' });
-            const data = await response.json();
-            event.currentTarget.disabled = false;
-            if (!response.ok) return alert(data.message || '재계산 실패');
-            alert(`재계산 완료: ${data.history_count}회 기록, ${data.pair_count}개 사람 쌍`);
+            if (!await lmsConfirm('전체 세미나 이력을 기준으로 만남 횟수와 마지막 만남일을 다시 계산할까요?')) return;
+            const res = await lmsMutate(event.currentTarget, '/api/admin/bookclub/rebuild_matrix', { errorMessage: '재계산하지 못했습니다.' });
+            if (!res.ok) return;
+            const data = res.data || {};
+            lmsToast(`재계산 완료: ${data.history_count}회 기록, ${data.pair_count}개 사람 쌍`, {type:'success'});
         });
     </script>
 </div>

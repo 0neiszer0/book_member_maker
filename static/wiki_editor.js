@@ -1433,9 +1433,9 @@ function visualLink(name, caption) {
     record();
 }
 
-function editNote(note) {
+async function editNote(note) {
     const old = note.dataset.namuNote;
-    const value = window.prompt('각주 내용을 입력하세요 (비우면 각주를 지웁니다)', old.trim());
+    const value = await window.lmsPrompt('각주 내용을 입력하세요 (비우면 각주를 지웁니다)', old.trim(), {title: '각주 편집'});
     if (value === null) return;
     const host = note.closest('[contenteditable=true]');
     record();
@@ -1447,10 +1447,10 @@ function editNote(note) {
     if (host) touch(host);
     record();
 }
-function insertNote() {
+async function insertNote() {
     const range = currentRange(), host = hostOf(range);
     if (!host) return hint('각주를 넣을 위치를 먼저 클릭해 주세요.');
-    const value = window.prompt('각주 내용을 입력하세요');
+    const value = await window.lmsPrompt('각주 내용을 입력하세요', '', {title: '각주 추가'});
     if (!value || !value.trim()) return;
     record();
     const note = mk('span', 'wiki-v-note', '각주');

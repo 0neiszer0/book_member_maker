@@ -216,8 +216,8 @@
       let data = await api(url, body);
       if (data.status === 'overlap') {
         const rows = data.conflicts.map(row => timeText(row) + ' · ' + (row.representative || '동아리 일정')).join('\n');
-        const prompt = body.kind === 'meeting' ? '아래 예약은 그대로 유지됩니다. 대표자와 직접 조율한 뒤 이용해주세요. 회의를 등록할까요?' : '다른 팀도 이 시간에 사용해요. 함께 사용하는 데 동의하고 신청할까요?';
-        if (!window.confirm(prompt + '\n\n' + rows)) return;
+        const overlapMessage = body.kind === 'meeting' ? '아래 예약은 그대로 유지됩니다. 대표자와 직접 조율한 뒤 이용해주세요. 회의를 등록할까요?' : '다른 팀도 이 시간에 사용해요. 함께 사용하는 데 동의하고 신청할까요?';
+        if (!await window.lmsConfirm(overlapMessage + '\n\n' + rows)) return;
         data = await api(url, {...body, acknowledge_overlap:true});
       }
       if (data.status !== 'success') throw new Error('예약 상태가 바뀌었어요. 다시 확인해주세요.');
@@ -244,8 +244,8 @@
     if (event.target.id === 'cr-start-hour' && Number($('cr-end-hour').value) <= Number(event.target.value)) $('cr-end-hour').value = pad(Number(event.target.value) + 1);
     duration();
   });
-  $('cr-cancel').addEventListener('click', () => { if (window.confirm('이 예약을 취소할까요? 취소 이력은 운영진에게 남습니다.')) save('cancel'); });
-  function close() { if (!busy && (!dirty || window.confirm('저장하지 않은 입력을 닫을까요?'))) { dirty = false; dialog.close(); } }
+  $('cr-cancel').addEventListener('click', async () => { if (await window.lmsConfirm('이 예약을 취소할까요? 취소 이력은 운영진에게 남습니다.', {title: '예약 취소', confirmText: '예약 취소', cancelText: '유지', danger: true})) save('cancel'); });
+  async function close() { if (!busy && (!dirty || await window.lmsConfirm('저장하지 않은 입력을 닫을까요?', {title: '입력 닫기', confirmText: '닫기'}))) { dirty = false; dialog.close(); } }
   $('cr-close').addEventListener('click', close); dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   window.addEventListener('beforeunload', event => { if (dirty || busy) { event.preventDefault(); event.returnValue = ''; } });
   $('cr-new').addEventListener('click', () => openNew(selected, selected === kst(now).slice(0,10) ? Number(kst(now).slice(11,13)) : 9));
@@ -305,7 +305,7 @@
   $('cr-share-link').addEventListener('click', async () => {
     const url = shareUrl(window.location.origin), note = $('cr-share-note');
     try { await navigator.clipboard.writeText(url); note.textContent = '링크를 복사했어요'; }
-    catch (_) { window.prompt('아래 링크를 복사해주세요', url); note.textContent = ''; }
+    catch (_) { await window.lmsPrompt('아래 링크를 복사해주세요', url, {title: '링크 복사', readOnlyCopy: true, confirmText: '닫기'}); note.textContent = ''; }
     setTimeout(() => { note.textContent = ''; }, 3000);
   });
   render(); refresh(true); if (mine.email) loadMine();

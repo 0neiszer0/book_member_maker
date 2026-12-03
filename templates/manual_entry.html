@@ -152,7 +152,7 @@
                 } catch (error) { /* reported below */ }
             }
             if (typeof html2canvas === 'undefined') {
-                alert('오류: 캡쳐 라이브러리를 로드하지 못했습니다.'); return;
+                lmsToast('오류: 캡쳐 라이브러리를 로드하지 못했습니다.', {type:'error'}); return;
             }
             const captureContainer = document.createElement('div');
             try {
@@ -196,7 +196,7 @@
                 modal.style.display = 'flex';
 
             } catch (err) {
-                alert('캡쳐 중 오류가 발생했습니다: ' + err.message);
+                lmsToast('캡쳐 중 오류가 발생했습니다: ' + err.message, {type:'error'});
                 console.error(err);
             } finally {
                 if (document.body.contains(captureContainer)) {

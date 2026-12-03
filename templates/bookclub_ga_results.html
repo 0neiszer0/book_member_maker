@@ -62,13 +62,13 @@
                     const payload = editor.state.payload();
                     try {
                         if (!(await GroupEditor.validate(payload.groups))) return;
-                        if (!confirm('이 조 편성을 저장할까요? 실제 출석 확정은 세미나 운영에서 별도로 진행합니다.')) return;
+                        if (!await lmsConfirm('이 조 편성을 저장할까요? 실제 출석 확정은 세미나 운영에서 별도로 진행합니다.')) return;
                         const response = await fetch('/api/bookclub/save', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...payload, date:data.date || new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul'}).format(new Date()), seminar_session_id:data.seminarSessionId, book_title:data.bookTitle})});
                         const result = await response.json();
                         if (!response.ok || result.status !== 'ok') throw new Error(result.message || '저장하지 못했습니다.');
                         editors.forEach(item => item.markSaved());
                         window.location.href = result.history_id ? '/records/seminars/' + result.history_id : '/making_team';
-                    } catch (error) { alert(error.message); }
+                    } catch (error) { lmsToast(error.message, {type:'error'}); }
                     finally { button.disabled = false; card.inert = false; busy = false; }
                 });
                 card.querySelector('.capture-groups-btn').addEventListener('click', async event => {
@@ -85,7 +85,7 @@
                         document.getElementById('modal-download').href = image;
                         document.getElementById('image-modal').style.display = 'flex';
                         document.getElementById('modal-close').focus();
-                    } catch (error) { alert(error.message); }
+                    } catch (error) { lmsToast(error.message, {type:'error'}); }
                     finally { button.disabled = false; card.inert = false; busy = false; }
                 });
             });

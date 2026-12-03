@@ -140,7 +140,7 @@
             row.querySelector('.remove-topic-btn').addEventListener('click', () => row.remove());
         }
 
-        document.querySelectorAll('[data-sub-id]').forEach(card => {
+        function initTopicCard(card) {
             const subId = card.dataset.subId;
             const viewMode = card.querySelector('.view-mode');
             const editMode = card.querySelector('.edit-mode');
@@ -189,56 +189,49 @@
                         reference: r.querySelector('.t-ref').value.trim(),
                     });
                 });
-                if (!newTopics.length) { alert('최소 1개의 발제문이 필요합니다.'); return; }
+                if (!newTopics.length) { lmsToast('최소 1개의 발제문이 필요합니다.', {type:'error'}); return; }
                 const author = card.querySelector('.edit-author').value.trim();
                 const dept = card.querySelector('.edit-dept').value.trim();
-                if (!author || !dept) { alert('작성자/소속을 입력해주세요.'); return; }
+                if (!author || !dept) { lmsToast('작성자/소속을 입력해주세요.', {type:'error'}); return; }
 
-                try {
-                    const res = await fetch(`/api/admin/topic_submissions/${subId}/update`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ topics: newTopics, author_name: author, department: dept }),
-                    });
-                    const result = await res.json();
-                    if (!res.ok) throw new Error(result.error || '수정 실패');
-                    alert(result.message);
-                    location.reload();
-                } catch (err) {
-                    alert('오류: ' + err.message);
+                const saveBtn = card.querySelector('.save-edit-btn');
+                const res = await lmsMutate(saveBtn, `/api/admin/topic_submissions/${subId}/update`, {
+                    body: { topics: newTopics, author_name: author, department: dept },
+                    errorMessage: '수정하지 못했습니다.',
+                });
+                if (res.ok) {
+                    lmsToast((res.data && res.data.message) || '수정했습니다.', {type:'success'});
+                    await lmsRefreshSection('[data-sub-id]');
                 }
             });
 
-            card.querySelector('.limit-select').addEventListener('change', async (e) => {
+            const limitSelect = card.querySelector('.limit-select');
+            limitSelect.dataset.prev = limitSelect.value;
+            limitSelect.addEventListener('change', async (e) => {
                 const select = e.target;
-                const newLimit = parseInt(select.value);
-                try {
-                    const res = await fetch(`/api/admin/topic_submissions/${subId}/set_limit`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ topic_limit: newLimit }),
-                    });
-                    const result = await res.json();
-                    if (!res.ok) throw new Error(result.error || '한도 변경 실패');
-                } catch (err) {
-                    alert('오류: ' + err.message);
-                    location.reload();
-                }
+                const res = await lmsMutate(select, `/api/admin/topic_submissions/${subId}/set_limit`, {
+                    body: { topic_limit: parseInt(select.value) },
+                    errorMessage: '한도를 변경하지 못했습니다.',
+                    onRollback: () => { select.value = select.dataset.prev; },
+                });
+                if (res.ok) select.dataset.prev = select.value;
             });
 
-            card.querySelector('.delete-btn').addEventListener('click', async () => {
+            card.querySelector('.delete-btn').addEventListener('click', async (e) => {
                 const author = card.querySelector('.sub-author').textContent.trim();
-                if (!confirm(`'${author}' 님의 발제문을 정말 삭제하시겠습니까? 되돌릴 수 없습니다.`)) return;
-                try {
-                    const res = await fetch(`/api/admin/topic_submissions/${subId}/delete`, { method: 'POST' });
-                    const result = await res.json();
-                    if (!res.ok) throw new Error(result.error || '삭제 실패');
-                    alert(result.message);
+                if (!await lmsConfirm(`'${author}' 님의 발제문을 정말 삭제하시겠습니까? 되돌릴 수 없습니다.`, {danger: true})) return;
+                const res = await lmsMutate(e.currentTarget, `/api/admin/topic_submissions/${subId}/delete`, {
+                    errorMessage: '삭제하지 못했습니다.',
+                });
+                if (res.ok) {
+                    lmsToast((res.data && res.data.message) || '삭제했습니다.', {type:'success'});
                     card.remove();
-                } catch (err) {
-                    alert('오류: ' + err.message);
                 }
             });
+        }
+        document.querySelectorAll('[data-sub-id]').forEach(initTopicCard);
+        document.addEventListener('lms:section-refreshed', (e) => {
+            if (e.detail && e.detail.selector === '[data-sub-id]') document.querySelectorAll('[data-sub-id]').forEach(initTopicCard);
         });
     </script>
 

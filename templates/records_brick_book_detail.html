@@ -20,7 +20,7 @@
                     <h1 class="records-accent">{{ icon('folder', 18) }} {{ book.title }}</h1>
                     {% if book.notes %}<p class="records-muted records-text-sm records-mt-1">{{ book.notes }}</p>{% endif %}
                 </div>
-                <button onclick="deleteBook()"
+                <button onclick="deleteBook(this)"
                     class="records-text-xs records-px-3 records-py-1-5 records-rounded lms-button records-danger">삭제</button>
             </div>
         </div>
@@ -51,12 +51,12 @@
                     {% endfor %}
                 </div>
             </div>
-            <button onclick="addSession()"
+            <button onclick="addSession(this)"
                 class="records-mt-4 records-font-bold records-py-2 records-px-4 records-rounded records-text-sm  lms-button lms-button-primary">세션 등록</button>
         </div>
 
         <!-- 세션 목록 -->
-        <div class="records-space-y-4">
+        <div id="session-list" class="records-space-y-4">
             <h2 class="records-accent">세션 기록 ({{ sessions|length }}회)</h2>
             {% for s in sessions %}
             <div class="records-panel records-p-5 records-rounded-lg">
@@ -65,7 +65,7 @@
                         <span class="records-font-mono records-font-bold records-ink">{{ s.meeting_date }}</span>
                         {% if s.notes %}<span class="records-muted records-text-sm records-ml-3">{{ s.notes }}</span>{% endif %}
                     </div>
-                    <button onclick="deleteSession('{{ s.id }}', '{{ s.meeting_date }}')"
+                    <button onclick="deleteSession('{{ s.id }}', '{{ s.meeting_date }}', this)"
                         class="records-text-xs records-px-2 records-py-1 records-rounded lms-button records-danger">삭제</button>
                 </div>
                 <div class="records-flex records-flex-wrap records-gap-2">
@@ -88,35 +88,33 @@
     <script>
         const BOOK_ID = '{{ book.id }}';
 
-        async function addSession() {
+        async function addSession(btn) {
             const date = document.getElementById('sessionDate').value;
-            if (!date) { alert('날짜를 선택하세요.'); return; }
+            if (!date) { lmsToast('날짜를 선택하세요.', {type:'error'}); return; }
             const notes = document.getElementById('sessionNotes').value.trim();
             const memberIds = Array.from(document.querySelectorAll('.member-check:checked')).map(c => parseInt(c.value, 10));
-            const res = await fetch(`/api/admin/brick_books/${BOOK_ID}/sessions/add`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ meeting_date: date, notes, member_ids: memberIds }),
+            const res = await lmsMutate(btn, `/api/admin/brick_books/${BOOK_ID}/sessions/add`, {
+                body: { meeting_date: date, notes, member_ids: memberIds }, errorMessage: '세션을 추가하지 못했습니다.', successMessage: '세션을 추가했습니다.',
             });
-            const data = await res.json();
-            if (data.status === 'success') window.location.reload();
-            else alert('실패: ' + (data.message || '오류'));
+            if (!res.ok) return;
+            document.getElementById('sessionDate').value = '';
+            document.getElementById('sessionNotes').value = '';
+            document.querySelectorAll('.member-check:checked').forEach(c => { c.checked = false; });
+            await lmsRefreshSection('#session-list');
         }
 
-        async function deleteSession(sessionId, date) {
-            if (!confirm(`${date} 세션을 삭제하시겠습니까?`)) return;
-            const res = await fetch(`/api/admin/brick_sessions/${sessionId}/delete`, { method: 'POST' });
-            const data = await res.json();
-            if (data.status === 'success') window.location.reload();
-            else alert('실패: ' + (data.message || '오류'));
+        async function deleteSession(sessionId, date, btn) {
+            if (!await lmsConfirm(`${date} 세션을 삭제하시겠습니까?`, {danger: true})) return;
+            const res = await lmsMutate(btn, `/api/admin/brick_sessions/${sessionId}/delete`, {
+                errorMessage: '세션을 삭제하지 못했습니다.', successMessage: '세션을 삭제했습니다.',
+            });
+            if (res.ok) await lmsRefreshSection('#session-list');
         }
 
-        async function deleteBook() {
-            if (!confirm('이 벽돌책과 모든 세션 기록을 삭제하시겠습니까?')) return;
-            const res = await fetch(`/api/admin/brick_books/${BOOK_ID}/delete`, { method: 'POST' });
-            const data = await res.json();
-            if (data.status === 'success') window.location.href = '{{ url_for("records_brick_books") }}';
-            else alert('실패: ' + (data.message || '오류'));
+        async function deleteBook(btn) {
+            if (!await lmsConfirm('이 벽돌책과 모든 세션 기록을 삭제하시겠습니까?', {danger: true})) return;
+            const res = await lmsMutate(btn, `/api/admin/brick_books/${BOOK_ID}/delete`, { errorMessage: '삭제하지 못했습니다.' });
+            if (res.ok) window.location.assign('{{ url_for("records_brick_books") }}');
         }
     </script>
 </div>
