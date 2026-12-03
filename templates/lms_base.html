@@ -17,7 +17,27 @@
 </head><body class="lms-page {% if lms_page == 'wiki' %}lms-nav-collapsed{% else %}lms-nav-expanded{% endif %} {% if lms_isolated_auth|default(false) %}lms-isolated-auth{% endif %} {% if lms_course %}lms-course-page{% endif %} {% if lms_aside %}lms-has-aside{% endif %} {% if lms_page == 'dashboard' %}lms-dashboard-page{% endif %}" data-lms-page="{{ lms_page|default('content') }}">
 <a class="lms-skip" href="#lms-content">본문으로 건너뛰기</a>
 {% if not lms_isolated_auth|default(false) %}{% include '_lms_navigation.html' %}
-<div class="lms-mobile-header"><button type="button" data-lms-menu aria-label="전역 메뉴 열기">{{ icon('menu') }}</button><div class="lms-mobile-heading">{% if lms_course %}<span class="lms-mobile-course-name">{{ course_breadcrumb_label|default(lms_course.name) }}</span>{% endif %}<span>{{ lms_title|default('책 먹는 호반우') }}</span></div>{% if session.user_role %}<button type="button" class="lms-mobile-bell" data-lms-panel="lms-notifications" aria-controls="lms-notifications" aria-expanded="false" aria-label="알림 열기">{{ icon('bell', 20) }}<small data-notification-badge hidden></small></button>{% endif %}<button type="button" data-lms-quick-search aria-label="기능 빠른 검색 (Ctrl+K)"><svg class="lms-icon" width="22" height="22" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7"/><path d="m17.5 17.5 6 6"/></svg></button>{% if lms_course %}<button type="button" data-lms-course-toggle aria-label="강의실 메뉴 열기">{{ icon('chevron') }}</button>{% endif %}</div>
+{% set _mob_ctx = (course_breadcrumb_label|default(lms_course.name if lms_course else ''))|trim %}
+{% set _mob_title = (lms_title|default('책 먹는 호반우'))|trim %}
+{% if lms_course %}<div class="lms-course-backdrop" hidden></div>{% endif %}
+<div class="lms-mobile-header">
+  <div class="lms-mobile-header-left">
+    <button type="button" data-lms-menu aria-label="전역 메뉴 열기" aria-expanded="false">{{ icon('menu') }}</button>
+  </div>
+  {% if lms_course %}
+  <button type="button" class="lms-mobile-heading lms-mobile-switcher" data-lms-course-toggle aria-controls="lms-course-menu" aria-expanded="false" aria-haspopup="true">
+    {% if _mob_ctx and _mob_ctx != _mob_title %}<span class="lms-mobile-course-name">{{ _mob_ctx }}</span>{% endif %}
+    <span class="lms-mobile-switcher-row"><span class="lms-mobile-switcher-title">{{ _mob_title }}</span><span class="lms-mobile-switcher-caret" aria-hidden="true">{{ icon('chevron-down', 15) }}</span></span>
+    <span class="lms-sr"> 하위 메뉴 열기</span>
+  </button>
+  {% else %}
+  <div class="lms-mobile-heading"><span class="lms-mobile-heading-title">{{ _mob_title }}</span></div>
+  {% endif %}
+  <div class="lms-mobile-header-right">
+    {% if session.user_role %}<button type="button" class="lms-mobile-bell" data-lms-panel="lms-notifications" aria-controls="lms-notifications" aria-expanded="false" aria-label="알림 열기">{{ icon('bell', 20) }}<small data-notification-badge hidden></small></button>{% endif %}
+    <button type="button" data-lms-quick-search aria-label="기능 빠른 검색 (Ctrl+K)"><svg class="lms-icon" width="22" height="22" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7"/><path d="m17.5 17.5 6 6"/></svg></button>
+  </div>
+</div>
 {% endif %}<div class="lms-wrapper">
 {% if not lms_isolated_auth|default(false) and lms_page != 'dashboard' %}<header class="lms-breadcrumb"><button type="button" data-lms-course-toggle aria-label="{{ '위키' if lms_page == 'wiki' else '강의실' }} 메뉴 접기" aria-expanded="true">{{ icon('menu') }}</button><nav aria-label="현재 위치"><a href="{{ course_breadcrumb_href|default(url_for('seminars',term_id=lms_course.id) if lms_course else url_for('main_index')) }}">{% if lms_course %}{{ course_breadcrumb_label|default(lms_course.name) }}{% else %}책 먹는 호반우{% endif %}</a><span aria-hidden="true">›</span><span>{{ lms_title|default('') }}</span></nav><div class="lms-header-tools">{% if session.user_role %}<button type="button" class="lms-bell-btn" data-lms-panel="lms-notifications" aria-controls="lms-notifications" aria-expanded="false" aria-label="알림 열기">{{ icon('bell', 18) }}<small data-notification-badge hidden></small></button>{% endif %}{% include '_lms_search_trigger.html' %}</div></header>{% endif %}
 <div class="lms-columns">

@@ -413,8 +413,8 @@ a.ui-kpi-card:hover {
 .lms-mobile-bell {
   position: relative;
   width: auto !important;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -444,11 +444,17 @@ a.ui-kpi-card:hover {
     width: 100%;
     overflow-x: auto;
     flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .ui-tabs::-webkit-scrollbar {
+    display: none;
   }
   .ui-tab,
   .lms-page a.ui-tab {
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 14px;
+    flex: 0 0 auto;
   }
   .ui-btn,
   .lms-page a.ui-btn,
