@@ -37,3 +37,15 @@
 .wiki-editor textarea{min-height:360px;font-size:16px!important;line-height:1.65!important}.wiki-history{min-width:540px}
 }
 @media (pointer: coarse), (max-width: 1024px){.wiki-search input{font-size:16px!important}.wiki-editor textarea{font-size:16px!important}}
+.wiki-prose code{white-space:pre-wrap}
+/* Wiki menu: always open on desktop, collapsible disclosure on mobile (<=767px). */
+.wiki-mobile-nav>summary{display:none}
+.wiki-mobile-nav::details-content{content-visibility:visible;display:block}
+@media(max-width:767px){
+.wiki-mobile-nav>summary{display:flex;align-items:center;min-height:44px;padding:8px 0;font-weight:600;cursor:pointer;list-style:none}
+.wiki-mobile-nav>summary::-webkit-details-marker{display:none}
+.wiki-mobile-nav>summary::after{content:"+";margin-left:auto;padding-left:12px}
+.wiki-mobile-nav[open]>summary::after{content:"2"}
+.wiki-mobile-nav:not([open])::details-content{content-visibility:hidden}
+.wiki-menu{margin-bottom:8px;padding-bottom:0}
+}

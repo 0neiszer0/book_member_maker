@@ -70,14 +70,15 @@ class BugReportTests(unittest.TestCase):
         self.assertIn('GRANT ALL ON public.bug_reports TO service_role', self.migration)
 
 
-    def test_widget_is_included_once_by_the_shared_header(self):
-        header = (ROOT / 'templates' / '_header.html').read_text(encoding='utf-8')
+    def test_legacy_widget_is_not_included_by_active_layouts(self):
+        base = (ROOT / 'templates' / 'lms_base.html').read_text(encoding='utf-8')
         engagement_base = (ROOT / 'templates' / 'engagement_base.html').read_text(
             encoding='utf-8'
         )
         include = "{% include '_bug_report_widget.html' %}"
-        self.assertEqual(header.count(include), 1)
+        self.assertNotIn(include, base)
         self.assertNotIn(include, engagement_base)
+        self.assertEqual(base.count("{% include '_lms_feedback.html' %}"), 1)
 
     def test_widget_is_visible_and_does_not_send_path_tokens(self):
         self.assertIn('버그 제보', self.widget)

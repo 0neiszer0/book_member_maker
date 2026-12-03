@@ -93,12 +93,11 @@ class CurrentUiContractsTest(unittest.TestCase):
         self.assertNotIn("후기 모아보기", seminars)
         self.assertNotIn("세미나 후기 링크 열기", engagement)
 
-    def test_html_response_gets_a_light_first_paint(self):
+    def test_legacy_theme_injection_is_retired(self):
         app_source = self.read("app.py")
-        self.assertIn('data-critical-theme="wood"', app_source)
-        self.assertIn('data-wood-theme="1"', app_source)
-        self.assertIn('<meta name="color-scheme" content="light">', app_source)
-        self.assertIn("body{background-color:#FAF6EC}", app_source)
+        self.assertNotIn('data-critical-theme="wood"', app_source)
+        self.assertNotIn('data-wood-theme="1"', app_source)
+        self.assertNotIn('filename="theme.css"', app_source)
 
     def test_topic_submission_has_readable_current_theme(self):
         topic = self.read("templates/topic_submit.html")
@@ -131,11 +130,7 @@ class CurrentUiContractsTest(unittest.TestCase):
                     self.assertNotIn("rel=\"stylesheet\"", head, template.name)
                     self.assertNotIn("<script", head, template.name)
                 else:
-                    self.assertIn("{% include '_app_theme_head.html' %}", head, template.name)
-
-        tailwind_head = self.read("templates/_tailwind_head.html")
-        self.assertIn("filename='tailwind.css'", tailwind_head)
-        self.assertIn('data-tailwind-build="3.4.17"', tailwind_head)
+                    self.fail(f"{template.name} must declare app-layout canvas/public-landing/offline")
 
     def test_legacy_neon_theme_is_gone_from_templates(self):
         legacy_tokens = (

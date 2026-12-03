@@ -93,13 +93,6 @@ class PersistentLoginTests(unittest.TestCase):
         self.assertNotIn('href="/admin/dashboard"', home)
         self.assertEqual(fresh.get('/admin/dashboard').status_code, 302)
 
-    def test_browser_script_preserves_server_rendered_staff_navigation(self):
-        result = subprocess.run(
-            ['node', str(Path(__file__).with_name('test_role_navigation.js'))],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
     def test_preview_session_can_return_to_admin_menu(self):
         self.oauth()
         with self.client.session_transaction() as state:

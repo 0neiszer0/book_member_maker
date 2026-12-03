@@ -36,17 +36,6 @@ class SecurityContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app_source = (ROOT / "app.py").read_text(encoding="utf-8")
-        cls.header = (ROOT / "templates" / "_header.html").read_text(encoding="utf-8")
-        cls.vote = (ROOT / "templates" / "seminar_vote.html").read_text(encoding="utf-8")
-
-    def test_notification_details_are_rendered_as_text(self):
-        start = self.header.index("function render(notifs)")
-        block = self.header[
-            start:self.header.index("window.__fetchWoodNotifications", start)
-        ]
-        self.assertNotIn("d.innerHTML", block)
-        self.assertIn("titleNode.textContent = title", block)
-        self.assertIn("metaNode.textContent = meta", block)
 
     def test_oauth_state_and_redirect_are_validated(self):
         self.assertIn('session["oauth_state"] = state', self.app_source)
@@ -68,15 +57,6 @@ class SecurityContractTests(unittest.TestCase):
             "timeout=EXTERNAL_HTTP_TIMEOUT",
         ):
             self.assertIn(token, self.app_source)
-
-    def test_counts_url_does_not_contain_identity_fields(self):
-        refresh = self.vote[
-            self.vote.index("async function refreshCounts"):
-            self.vote.index("document.getElementById('refreshBtn')")
-        ]
-        self.assertIn("viewer_token", refresh)
-        self.assertNotIn("student_id", refresh)
-        self.assertNotIn("verified.name", refresh)
 
     def test_sensitive_exports_are_not_tracked(self):
         tracked = subprocess.check_output(

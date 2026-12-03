@@ -34,16 +34,20 @@ class WriteQuery(FakeQuery):
             self.client.rows.setdefault(self.table_name, []).extend(saved)
             return SimpleNamespace(data=saved)
         if self.operation == 'upsert':
+            self._record('upsert', self.payload, on_conflict=','.join(self.conflict))
             rows = self.client.rows.setdefault(self.table_name, [])
-            match = next((r for r in rows if all(r.get(k) == self.payload.get(k) for k in self.conflict)), None)
-            if match is not None:
-                if not self.ignore_duplicates:
-                    match.update(self.payload)
-            else:
-                import uuid
-                match = {'id': str(uuid.uuid4()), 'created_at': '2026-10-28T00:00:00+00:00', **self.payload}
-                rows.append(match)
-            return SimpleNamespace(data=[dict(match)])
+            saved = []
+            for payload in (self.payload if isinstance(self.payload, list) else [self.payload]):
+                match = next((r for r in rows if all(r.get(k) == payload.get(k) for k in self.conflict)), None)
+                if match is not None:
+                    if not self.ignore_duplicates:
+                        match.update(payload)
+                else:
+                    import uuid
+                    match = {'id': str(uuid.uuid4()), 'created_at': '2026-10-28T00:00:00+00:00', **payload}
+                    rows.append(match)
+                saved.append(dict(match))
+            return SimpleNamespace(data=saved)
         return super().execute()
 
 

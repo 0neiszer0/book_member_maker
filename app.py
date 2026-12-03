@@ -51,7 +51,7 @@ from recruitment_results import (
     DEFAULT_APPLICATION_QUESTIONS, normalize_application_questions, normalize_interview_slot_options,
     validate_application_submission, build_applicants_workbook,
 )
-from runtime_cache import invalidate_cache, load_seminar_terms, load_term_weeks
+from runtime_cache import APP_CACHE, db_scope, invalidate_cache, load_seminar_terms, load_term_weeks
 from home_overview import date_label, member_seminar_summary, operations_summary, decorate_topic_submission_states
 from attendance_workflow import (attendance_is_confirmed, confirmed_history_session_ids,
                                  no_show_roster_ids, uses_legacy_absence_roster)
@@ -75,6 +75,26 @@ load_dotenv()
 
 # Flask 앱 초기화 및 시크릿 키 설정
 app = Flask(__name__)
+
+
+def configure_jinja_bytecode_cache(flask_app):
+    """Cache compiled templates on disk (skipped in tests; never fatal on read-only hosts)."""
+    if flask_app.testing or os.environ.get('ENABLE_JINJA_BYTECODE_CACHE', 'true').lower() == 'false':
+        return None
+    cache_dir = os.environ.get('JINJA_BYTECODE_CACHE_DIR', '/tmp/bookmembers-jinja-cache')
+    try:
+        os.makedirs(cache_dir, exist_ok=True)
+        from jinja2 import FileSystemBytecodeCache
+        cache = FileSystemBytecodeCache(directory=cache_dir)
+    except OSError:
+        return None
+    flask_app.jinja_options = {**flask_app.jinja_options, 'bytecode_cache': cache}
+    if 'jinja_env' in flask_app.__dict__:  # environment already built: apply directly
+        flask_app.jinja_env.bytecode_cache = cache
+    return cache
+
+
+configure_jinja_bytecode_cache(app)
 app.add_template_filter(date_label, 'seminar_date')
 app.secret_key = os.environ.get("FLASK_SECRET_KEY")
 if not app.secret_key:
@@ -215,31 +235,13 @@ def add_security_headers(response):
 
 @app.after_request
 def add_default_social_preview(response):
-    """공유 메타데이터를 추가하고 기존 화면에만 Wood 테마를 보완한다."""
+    """공유 메타데이터(OG/description)를 HTML 응답에 추가한다."""
     content_type = response.headers.get("Content-Type", "")
     if response.status_code != 200 or not content_type.startswith("text/html"):
         return response
     page = response.get_data(as_text=True)
     if "</head>" not in page:
         return response
-    # Public and legacy pages do not always include the shared header. Load
-    # the current theme last so their page-local old palette cannot leak out.
-    uses_lms_layout = any(f'<meta name="app-layout" content="{layout}">' in page
-                          for layout in ('canvas', 'public-landing', 'offline'))
-    theme_href = url_for("static", filename="theme.css")
-    if not uses_lms_layout and 'data-wood-theme="1"' not in page and theme_href not in page:
-        theme_link = f'\n  <link rel="stylesheet" href="{theme_href}" data-wood-theme="1">\n'
-        page = page.replace("</head>", f"{theme_link}</head>", 1)
-    if not uses_lms_layout and 'data-critical-theme="wood"' not in page:
-        critical_theme = """
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#FAF6EC">
-  <style data-critical-theme="wood">
-    html{color-scheme:light;background:#FAF6EC}
-    body{background-color:#FAF6EC}
-  </style>
-"""
-        page = page.replace("</head>", f"{critical_theme}</head>", 1)
     if 'property="og:title"' in page:
         response.set_data(page)
         return response
@@ -1311,7 +1313,10 @@ def applicant_result_portal(token):
 @app.route('/admin/recruitment-results')
 @login_required(role="admin")
 def admin_recruitment_results():
-    campaigns = supabase.table("recruitment_campaigns").select("*") \
+    # List view: skip the long intro/result message bodies stored on each campaign.
+    campaigns = supabase.table("recruitment_campaigns").select(
+        "id, title, share_token, is_active, is_published, is_accepting_applications, created_at, "
+        "dues_amount, dues_account_info, dues_contact_phone, dues_guide_note") \
         .order("created_at", desc=True).execute().data or []
     applicant_rows = supabase.table("recruitment_applicants").select("campaign_id, result_status, submitted_at").execute().data or []
     campaign_counts = defaultdict(lambda: defaultdict(int))
@@ -2842,7 +2847,7 @@ def save_group_record_to_db(date, present, facilitators, groups, book_title=None
         if genre:
             record["genre"] = genre.strip()
         insert_res = supabase.table("history").insert(record).execute()
-        invalidate_cache('my_courses', 'search')
+        invalidate_cache('my_courses', 'search', 'records_members')
         history_id = insert_res.data[0]['id'] if insert_res.data else None
 
         # 2. history를 원본으로 해당 사람 쌍을 다시 계산한다.
@@ -2961,7 +2966,7 @@ def bookclub_api_delete_history():
 
         # 2. 실제 삭제
         supabase.table("history").delete().eq("id", record_id).execute()
-        invalidate_cache('my_courses', 'search')
+        invalidate_cache('my_courses', 'search', 'records_members')
 
         deleted_groups = deleted_record.get("groups", []) or []
         affected_keys = _pair_keys_from_groups(deleted_groups)
@@ -2984,25 +2989,6 @@ def view_document(doc_title):
     if app.config['WIKI_ENABLED']:
         return redirect(url_for('wiki.document', title=doc_title), code=302)
     return redirect(url_for('public_archive'), code=302)
-    """
-    데이터베이스에서 문서를 찾아 제목과 내용을 보여주는 페이지.
-    """
-    try:
-        doc_res = supabase.table('documents').select('*').eq('title', doc_title).single().execute()
-        document = doc_res.data
-
-        if not document:
-            flash(f"'{doc_title}' 문서를 찾을 수 없습니다.", "warning")
-            return render_template('doc_not_found.html', title=doc_title), 404
-
-        rendered_content = wiki_parser(document.get('content', ''))
-
-        return render_template('doc_view.html', doc=document, content=rendered_content)
-
-    except Exception as e:
-        app.logger.error(f"Error viewing document '{doc_title}': {e}")
-        flash("문서를 불러오는 중 오류가 발생했습니다.", "danger")
-        return redirect(url_for('main_index'))
 
 
 # 1. 문서 생성 페이지를 보여주는 라우트
@@ -3022,31 +3008,6 @@ def handle_create_document():
         "status": "error", "message": "앱 위키 편집은 종료되었습니다.",
         "wiki_url": url_for('wiki.home') if app.config['WIKI_ENABLED'] else url_for('public_archive'),
     }), 410
-    data = request.json
-    title = data.get('title')
-    content = data.get('content')
-    author_id = session.get('user_id')  # 세션에서 현재 로그인한 사용자의 ID를 가져옴
-
-    if not title or not content:
-        return jsonify({"status": "error", "message": "제목과 내용을 모두 입력해야 합니다."}), 400
-
-    try:
-        # DB에 새로운 문서 삽입
-        supabase.table('documents').insert({
-            'title': title,
-            'content': content,
-            'author_id': author_id
-        }).execute()
-
-        # 성공 시, 새로 만들어진 문서 페이지로 바로 이동할 수 있도록 URL 반환
-        return jsonify({"status": "success", "message": "문서가 성공적으로 생성되었습니다.", "doc_title": title})
-
-    except Exception as e:
-        # Supabase에서 title UNIQUE 제약 조건 위반 시 특정 에러 코드를 반환합니다.
-        if '23505' in str(e):  # UNIQUE VIOLATION
-            return jsonify({"status": "error", "message": f"이미 '{title}' 제목의 문서가 존재합니다."}), 409
-        app.logger.error(f"Error creating document: {e}")
-        return jsonify({"status": "error", "message": "문서 생성 중 오류 발생"}), 500
 
 
 # 3. 전체 문서 목록을 보여주는 라우트
@@ -3055,23 +3016,6 @@ def view_all_documents():
     if app.config['WIKI_ENABLED']:
         return redirect(url_for('wiki.pages'), code=302)
     return redirect(url_for('public_archive'), code=302)
-    """
-    지금까지 생성된 모든 문서의 목록을 보여주는 페이지.
-    """
-    try:
-        # 문서의 제목, 마지막 수정일, 그리고 작성자(members 테이블과 join)의 이름을 가져옵니다.
-        # 최근 수정된 문서가 위로 오도록 정렬합니다.
-        docs_res = supabase.table('documents').select('title, updated_at, members(name)') \
-            .order('updated_at', desc=True).execute()
-
-        documents = docs_res.data
-
-        return render_template('doc_list.html', documents=documents)
-
-    except Exception as e:
-        app.logger.error(f"Error fetching document list: {e}")
-        flash("문서 목록을 불러오는 중 오류가 발생했습니다.", "danger")
-        return redirect(url_for('main_index'))
 
 
 # 4. 문서 수정 페이지를 보여주는 라우트
@@ -3081,27 +3025,6 @@ def edit_document_page(doc_title):
     if app.config['WIKI_ENABLED']:
         return redirect(url_for('wiki.edit', title=doc_title), code=302)
     return redirect(url_for('public_archive'), code=302)
-    try:
-        doc_res = supabase.table('documents').select('*').eq('title', doc_title).single().execute()
-        document = doc_res.data
-
-        if not document:
-            flash(f"'{doc_title}' 문서를 찾을 수 없습니다.", "warning")
-            return redirect(url_for('view_all_documents'))
-
-        # 권한 확인: 작성자 본인이거나 관리자인지 확인
-        # if document['author_id'] != session.get('user_id') and session.get('user_role') != 'admin':
-        #     flash("이 문서를 수정할 권한이 없습니다.", "danger")
-        #     return redirect(url_for('view_document', doc_title=doc_title))
-
-        # 생성 시 사용했던 doc_edit.html 템플릿을 재사용하되,
-        # 기존 문서 데이터를 함께 전달하여 폼을 채워넣음
-        return render_template('doc_edit.html', doc=document)
-
-    except Exception as e:
-        app.logger.error(f"Error loading edit page for document '{doc_title}': {e}")
-        flash("편집 페이지를 불러오는 중 오류가 발생했습니다.", "danger")
-        return redirect(url_for('view_all_documents'))
 
 
 # 5. 문서 수정 요청을 처리하는 API 라우트
@@ -3112,47 +3035,6 @@ def handle_edit_document(doc_id):
         "status": "error", "message": "앱 위키 편집은 종료되었습니다.",
         "wiki_url": url_for('wiki.home') if app.config['WIKI_ENABLED'] else url_for('public_archive'),
     }), 410
-    data = request.json
-    content = data.get('content')
-    editor_id = session.get('user_id')
-
-    if not content:
-        return jsonify({"status": "error", "message": "내용이 없습니다."}), 400
-
-    try:
-        # [수정] 권한 및 문서 존재 여부 확인을 위해 먼저 title을 가져옵니다.
-        doc_res = supabase.table('documents').select('author_id, title').eq('id', doc_id).single().execute()
-        document = doc_res.data
-
-        if not document:
-            return jsonify({"status": "error", "message": "수정할 문서를 찾을 수 없습니다."}), 404
-
-        # 1. 'documents' 테이블의 내용을 업데이트합니다. (반환값은 사용하지 않음)
-        supabase.table('documents').update({
-            'content': content,
-            'updated_at': 'now()'
-        }).eq('id', doc_id).execute()
-
-        # 2. 'document_logs' 테이블에 변경 이력을 삽입합니다.
-        supabase.table('document_logs').insert({
-            'document_id': doc_id,
-            'editor_id': editor_id,
-            'content': content
-        }).execute()
-
-        # 3. 바로 화면에 반영할 수 있도록 렌더링된 HTML을 생성합니다.
-        rendered_html = wiki_parser(content)
-
-        return jsonify({
-            "status": "success",
-            "message": "문서가 성공적으로 수정되었습니다.",
-            "doc_title": document['title'],  # [수정] 기존에 조회한 문서의 title을 사용합니다.
-            "rendered_html": rendered_html
-        })
-
-    except Exception as e:
-        app.logger.error(f"Error updating document id {doc_id}: {e}")
-        return jsonify({"status": "error", "message": "문서 수정 중 오류 발생"}), 500
 
 
 # 2. [신규] 문서 수정 로그를 가져오는 API 라우트
@@ -3177,29 +3059,6 @@ def handle_delete_document(doc_id):
         "status": "error", "message": "기존 위키 자료는 보존 기간이라 삭제할 수 없습니다.",
         "wiki_url": url_for('wiki.home') if app.config['WIKI_ENABLED'] else url_for('public_archive'),
     }), 410
-    try:
-        # 삭제 권한 확인을 위해 먼저 문서의 작성자 정보를 가져옵니다.
-        doc_res = supabase.table('documents').select('author_id, title').eq('id', doc_id).single().execute()
-        document = doc_res.data
-
-        if not document:
-            return jsonify({"status": "error", "message": "삭제할 문서를 찾을 수 없습니다."}), 404
-
-        # 권한 확인: 작성자 본인이거나 관리자가 아니면 삭제 불가
-        if document['author_id'] != session.get('user_id') and session.get('user_role') != 'admin':
-            return jsonify({"status": "error", "message": "이 문서를 삭제할 권한이 없습니다."}), 403
-
-        # 문서 삭제 실행
-        # 'document_logs' 테이블에 ON DELETE CASCADE를 설정했기 때문에,
-        # 원본 문서만 삭제해도 관련 로그가 모두 자동으로 삭제됩니다.
-        supabase.table('documents').delete().eq('id', doc_id).execute()
-
-        flash(f"'{document['title']}' 문서가 성공적으로 삭제되었습니다.", "success")
-        return jsonify({"status": "success", "message": "문서가 삭제되었습니다."})
-
-    except Exception as e:
-        app.logger.error(f"Error deleting document id {doc_id}: {e}")
-        return jsonify({"status": "error", "message": "문서 삭제 중 오류 발생"}), 500
 
 
 # 수동 추가 시 정보 확인용
@@ -4048,7 +3907,7 @@ def seminar_session_update_book(session_id):
             if session_ids:
                 supabase.table('history').update({'book_title': book_title or None}) \
                     .in_('seminar_session_id', session_ids).execute()
-                invalidate_cache('my_courses', 'search')
+                invalidate_cache('my_courses', 'search', 'records_members')
         else:
             supabase.table('seminar_sessions').update(update).eq('id', session_id).execute()
             invalidate_cache('seminar_ctx', 'pre_seminar', 'my_courses', 'search')
@@ -4742,9 +4601,62 @@ def update_bug_report(report_id):
 
 
 # --- 회원 관리 ---
+def _member_activity_counts():
+    """History/brick/study rollups by name or member id, shared for 60s via APP_CACHE."""
+    def load():
+        history_rows = supabase.table('history').select('groups, facilitators').execute().data or []
+        seminar_cnt, fac_cnt = {}, {}
+        for r in history_rows:
+            names = set()
+            for g in (r.get('groups') or []):
+                if isinstance(g, list): names.update(g)
+                elif isinstance(g, str): names.add(g)
+            facs = set(r.get('facilitators') or [])
+            for n in names: seminar_cnt[n] = seminar_cnt.get(n, 0) + 1
+            for n in facs: fac_cnt[n] = fac_cnt.get(n, 0) + 1
+        try:
+            bb_rows = supabase.table('brick_session_members').select('member_id').execute().data or []
+        except Exception: bb_rows = []
+        try:
+            sg_rows = supabase.table('study_session_members').select('member_id').execute().data or []
+        except Exception: sg_rows = []
+        bb_cnt, sg_cnt = {}, {}
+        for r in bb_rows: bb_cnt[r['member_id']] = bb_cnt.get(r['member_id'], 0) + 1
+        for r in sg_rows: sg_cnt[r['member_id']] = sg_cnt.get(r['member_id'], 0) + 1
+        return seminar_cnt, fac_cnt, bb_cnt, sg_cnt
+    return APP_CACHE.get_or_load(('records_members', 'activity_counts', db_scope(supabase)),
+                                 load, ttl=60.0, db=supabase)
+
+
+MEMBERS_PER_PAGE = 35
+
+
+def _members_page_numbers(page, total_pages):
+    wanted = sorted({1, total_pages, *range(max(1, page - 2), min(total_pages, page + 2) + 1)})
+    out, previous = [], 0
+    for n in wanted:
+        if n - previous > 1:
+            out.append(None)
+        out.append(n)
+        previous = n
+    return out
+
+
 @app.route('/admin/members')
 @login_required(role="admin")
 def records_members():
+    q = (request.args.get('q') or '').strip()[:100]
+    status_filter = (request.args.get('status') or 'all').strip().lower()
+    if status_filter not in ('all', 'active', 'dormant', 'inactive', 'duplicate', 'incomplete'):
+        status_filter = 'all'
+    try:
+        page = max(1, int(request.args.get('page', '1')))
+    except (TypeError, ValueError):
+        page = 1
+    show_all = request.args.get('all') == '1'
+    members = []
+    duplicate_student_ids = set()
+    activity = None
     try:
         members = supabase.table('members').select(
             'id, name, gender, department, student_id, recruiting_class, member_status, role, email, account_status, social_id'
@@ -4754,45 +4666,11 @@ def records_members():
                    and not str(m.get('social_id') or '').startswith('system:')]
         duplicate_student_ids = duplicate_student_id_values(members)
         for member in members:
-            member['can_view_activity'] = _can_view_member_profile(member['id'])
             member['student_id_duplicate'] = (
                 normalize_member_student_id(member.get('student_id')) in duplicate_student_ids
             )
-        # 회원명부 클릭 시 미리 활동 요약을 보여주기 위해 각 멤버의 활동 카운트 집계
         if members:
-            # 1) 세미나/발제 카운트 (history.groups 이름 매칭)
-            history_rows = supabase.table('history').select('groups, facilitators').execute().data or []
-            seminar_cnt, fac_cnt = {}, {}
-            for r in history_rows:
-                names = set()
-                for g in (r.get('groups') or []):
-                    if isinstance(g, list): names.update(g)
-                    elif isinstance(g, str): names.add(g)
-                facs = set(r.get('facilitators') or [])
-                for n in names: seminar_cnt[n] = seminar_cnt.get(n, 0) + 1
-                for n in facs: fac_cnt[n] = fac_cnt.get(n, 0) + 1
-            # 2) 벽돌책 + 소모임 세션 카운트 (member_id 기반)
-            try:
-                bb_rows = supabase.table('brick_session_members').select('member_id').execute().data or []
-            except Exception: bb_rows = []
-            try:
-                sg_rows = supabase.table('study_session_members').select('member_id').execute().data or []
-            except Exception: sg_rows = []
-            bb_cnt, sg_cnt = {}, {}
-            for r in bb_rows: bb_cnt[r['member_id']] = bb_cnt.get(r['member_id'], 0) + 1
-            for r in sg_rows: sg_cnt[r['member_id']] = sg_cnt.get(r['member_id'], 0) + 1
-            name_counts = {}
-            for member in members:
-                member_name = member.get('name')
-                name_counts[member_name] = name_counts.get(member_name, 0) + 1
-            ambiguous_names = {name for name, count in name_counts.items() if name and count > 1}
-            for m in members:
-                is_ambiguous = m.get('name') in ambiguous_names
-                m['activity_count_ambiguous'] = is_ambiguous
-                m['seminar_count'] = None if is_ambiguous else seminar_cnt.get(m['name'], 0)
-                m['facilitator_count'] = None if is_ambiguous else fac_cnt.get(m['name'], 0)
-                m['brick_count'] = bb_cnt.get(m['id'], 0)
-                m['study_count'] = sg_cnt.get(m['id'], 0)
+            activity = _member_activity_counts()
     except Exception as e:
         app.logger.error(f"records_members error: {e}", exc_info=True)
         flash(f"멤버 로딩 오류: {e}", 'danger')
@@ -4808,9 +4686,69 @@ def records_members():
         member['login_kind'] = ('local' if credential and credential.get('status') == 'active'
                                 else 'kakao' if member.get('social_id') else None)
         member['login_id'] = credential.get('login_id') if credential and credential.get('status') == 'active' else ''
+
+    # Full-set KPIs are computed before any filtering or slicing.
+    def _status(m):
+        return m.get('member_status') or 'active'
+    member_kpis = {
+        'active': sum(_status(m) == 'active' for m in members),
+        'dormant': sum(_status(m) == 'dormant' for m in members),
+        'inactive': sum(_status(m) not in ('active', 'dormant') for m in members),
+        'incomplete': sum(not m.get('student_id') or not m.get('department') or not m.get('recruiting_class')
+                          for m in members),
+    }
+    total_member_count = len(members)
+    merge_options = [{'id': m['id'], 'name': m.get('name'), 'student_id': m.get('student_id')} for m in members]
+
+    filtered = members
+    if status_filter in ('active', 'dormant'):
+        filtered = [m for m in filtered if _status(m) == status_filter]
+    elif status_filter == 'inactive':
+        filtered = [m for m in filtered if _status(m) not in ('active', 'dormant')]
+    elif status_filter == 'duplicate':
+        filtered = [m for m in filtered if m['student_id_duplicate']]
+    elif status_filter == 'incomplete':
+        filtered = [m for m in filtered if not m.get('student_id') or not m.get('department')
+                    or not m.get('recruiting_class')]
+    if q:
+        needle = q.lower()
+        filtered = [m for m in filtered if needle in ' '.join(
+            str(m.get(k) or '') for k in ('name', 'student_id', 'department', 'login_id')).lower()]
+    filtered_count = len(filtered)
+    per_page = max(filtered_count, 1) if show_all else MEMBERS_PER_PAGE
+    total_pages = max(1, -(-filtered_count // per_page))
+    page = min(page, total_pages)
+    page_members = filtered[(page - 1) * per_page:page * per_page]
+
+    if activity is not None:
+        seminar_cnt, fac_cnt, bb_cnt, sg_cnt = activity
+        name_counts = {}
+        for member in members:
+            member_name = member.get('name')
+            name_counts[member_name] = name_counts.get(member_name, 0) + 1
+        ambiguous_names = {name for name, count in name_counts.items() if name and count > 1}
+        for m in page_members:
+            is_ambiguous = m.get('name') in ambiguous_names
+            m['activity_count_ambiguous'] = is_ambiguous
+            m['seminar_count'] = None if is_ambiguous else seminar_cnt.get(m['name'], 0)
+            m['facilitator_count'] = None if is_ambiguous else fac_cnt.get(m['name'], 0)
+            m['brick_count'] = bb_cnt.get(m['id'], 0)
+            m['study_count'] = sg_cnt.get(m['id'], 0)
+    for member in page_members:
+        member['can_view_activity'] = _can_view_member_profile(member['id'])
     return render_template(
         'records_members.html',
-        members=members,
+        members=page_members,
+        merge_options=merge_options,
+        member_kpis=member_kpis,
+        total_member_count=total_member_count,
+        active_member_count=member_kpis['active'],
+        filtered_count=filtered_count,
+        page=page, total_pages=total_pages, per_page=per_page,
+        page_numbers=_members_page_numbers(page, total_pages),
+        range_start=(page - 1) * per_page + 1 if filtered_count else 0,
+        range_end=min(page * per_page, filtered_count),
+        q=q, status_filter=status_filter,
         duplicate_student_id_count=len(duplicate_student_ids),
         can_manage_roles=_current_user_is_primary_admin(),
         login_overview=login_overview,
@@ -4949,7 +4887,7 @@ def update_history_meta(history_id):
             update['attendance_confirmed_at'] = datetime.now(timezone.utc).isoformat()
 
         supabase.table('history').update(update).eq('id', history_id).execute()
-        invalidate_cache('my_courses', 'search')
+        invalidate_cache('my_courses', 'search', 'records_members')
 
         # 세미나 운영 화면에서 생성된 기록은 도서명이 주차·회차·발제문에도 공유된다.
         # 기록 화면에서 고쳐도 원본 일정과 짝 회차가 즉시 같은 제목을 보도록 역동기화한다.
@@ -4976,7 +4914,7 @@ def update_history_meta(history_id):
                 if linked_session_ids:
                     supabase.table('history').update(title_update) \
                         .in_('seminar_session_id', linked_session_ids).execute()
-                    invalidate_cache('my_courses', 'search')
+                    invalidate_cache('my_courses', 'search', 'records_members')
             else:
                 supabase.table('seminar_sessions').update(title_update) \
                     .eq('id', linked_session_id).execute()
@@ -5007,7 +4945,7 @@ def records_history_delete(history_id):
         old_res = supabase.table('history').select('groups, date').eq('id', history_id).execute()
         old_row = (old_res.data or [None])[0]
         supabase.table('history').delete().eq('id', history_id).execute()
-        invalidate_cache('my_courses', 'search')
+        invalidate_cache('my_courses', 'search', 'records_members')
         if old_row:
             affected_keys = _pair_keys_from_groups(old_row.get('groups') or [])
             if affected_keys:
@@ -5174,7 +5112,7 @@ def seminar_week_update(week_id):
         session_ids = [row['id'] for row in sessions]
         supabase.table('history').update({'book_title': book_title or None}) \
             .in_('seminar_session_id', session_ids).execute()
-        invalidate_cache('my_courses', 'search')
+        invalidate_cache('my_courses', 'search', 'records_members')
         for sid, name in moderator_updates.items():
             updated = supabase.table('seminar_sessions').update({'moderator_name': name}) \
                 .eq('id', sid).eq('seminar_week_id', week_id).execute().data or []

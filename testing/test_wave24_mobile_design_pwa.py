@@ -136,7 +136,7 @@ class ResponsiveTableAndImgTests(unittest.TestCase):
         self.assertIn('role="region" aria-label="학기 목록" tabindex="0"', read("templates/admin_term_members.html"))
         self.assertIn('<div class="ui-table-scroll" role="region" aria-label="학기 목록" tabindex="0"><table class="lms-term-list">', read("templates/admin_term_members.html"))
         self.assertIn('role="region" aria-label="위키 문법 표" tabindex="0"', read("templates/wiki/_syntax_help.html"))
-        self.assertIn('<div class="ui-table-scroll" role="region" aria-label="위키 문법 표" tabindex="0"><table style="width:100%', read("templates/wiki/_syntax_help.html"))
+        self.assertIn('<div class="ui-table-scroll" role="region" aria-label="위키 문법 표" tabindex="0"><table class="wiki-syntax-table"', read("templates/wiki/_syntax_help.html"))
 
     def test_pretendard_cdn_absent(self):
         for name in ("templates/seminars.html", "templates/my_term_attendance.html"):

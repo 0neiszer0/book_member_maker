@@ -24,8 +24,6 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run build:css
-      - run: git diff --exit-code -- static/tailwind.css
       - run: node testing/test_group_editor_state.js
       - run: node testing/test_group_drag.js
       - run: node testing/test_seminar_schedule.js

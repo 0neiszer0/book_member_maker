@@ -185,7 +185,7 @@ class SpeculativeGuardTests(Wave23Base):
             self.assertEqual(r.status_code, 403, method)
 
     def test_allowed_public_speculation_and_normal_navigation(self):
-        for path in self.public_paths() + ["/static/theme.css"]:
+        for path in self.public_paths() + ["/static/lms.css"]:
             r = self.client.get(path, headers={"Sec-Purpose": "prefetch"})
             self.assertEqual(r.status_code, 200, path)
         self.assertEqual(self.client.get("/login").status_code, 200)

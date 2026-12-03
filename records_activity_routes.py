@@ -5,6 +5,7 @@
 wiki_routes 등)과 동일하게 `get_supabase` 콜백을 통해 테스트 패치가 항상 동작하도록
 내부에서 `db()` 헬퍼로 Supabase 클라이언트를 얻는다.
 """
+from runtime_cache import invalidate_cache
 from flask import flash, jsonify, redirect, render_template, request, url_for
 
 
@@ -124,6 +125,7 @@ def init_records_activity_routes(app, get_supabase, login_required, get_term_ran
                 db().table('brick_session_members').insert([
                     {'session_id': sess['id'], 'member_id': mid} for mid in member_ids
                 ]).execute()
+            invalidate_cache('records_members')
             return jsonify({'status': 'success', 'session': sess})
         except Exception as e:
             app.logger.error("brick_session_add error: %s", e, exc_info=True)
@@ -134,6 +136,7 @@ def init_records_activity_routes(app, get_supabase, login_required, get_term_ran
     def brick_session_delete(session_id):
         try:
             db().table('brick_book_sessions').delete().eq('id', session_id).execute()
+            invalidate_cache('records_members')
             return jsonify({'status': 'success'})
         except Exception as e:
             app.logger.error("brick_session_delete error: %s", e, exc_info=True)
@@ -242,6 +245,7 @@ def init_records_activity_routes(app, get_supabase, login_required, get_term_ran
                 db().table('study_session_members').insert([
                     {'session_id': sess['id'], 'member_id': mid} for mid in member_ids
                 ]).execute()
+            invalidate_cache('records_members')
             return jsonify({'status': 'success', 'session': sess})
         except Exception as e:
             app.logger.error("study_session_add error: %s", e, exc_info=True)
@@ -252,6 +256,7 @@ def init_records_activity_routes(app, get_supabase, login_required, get_term_ran
     def study_session_delete(session_id):
         try:
             db().table('study_group_sessions').delete().eq('id', session_id).execute()
+            invalidate_cache('records_members')
             return jsonify({'status': 'success'})
         except Exception as e:
             app.logger.error("study_session_delete error: %s", e, exc_info=True)

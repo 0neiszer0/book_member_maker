@@ -241,3 +241,12 @@ html.wiki-js #wiki-workspace[data-mode="raw"] #wiki-content { display: block; }
 #wiki-ribbon, .wiki-visual-editor { max-width: 100%; }
 #wiki-ribbon { box-sizing: border-box; }
 @media (pointer: coarse), (max-width: 1024px) { #wiki-style, #wiki-color, #wiki-table select, #wiki-table textarea, #wiki-link input { font-size: 16px; } }
+/* Syntax help (templates/wiki/_syntax_help.html) */
+.wiki-syntax-help{margin:12px 0 16px;border:1px solid var(--lms-line);padding:8px 14px;background:#fafafa}
+.wiki-syntax-summary{cursor:pointer;font-weight:700}
+.wiki-syntax-note{font-weight:400}
+.wiki-syntax-table{width:100%;border-collapse:collapse;font-size:14px;line-height:22px;margin:10px 0}
+.wiki-syntax-table th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--lms-line)}
+.wiki-syntax-table th.wiki-syntax-th-wide{width:38%}
+.wiki-syntax-table td{padding:4px 8px}
+.wiki-syntax-foot{margin:0}

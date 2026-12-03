@@ -83,7 +83,7 @@ test('asset misses, private routes and writes keep exact paths and remain uncach
   globalThis.fetch=async(url,init)=>{seen={url,init};return new Response('origin',{headers:{'Set-Cookie':'session=synthetic'}});};
   try {
     for (const [path,method] of [['/','GET'],['/admin/dashboard','GET'],['/shared_topics?token=synthetic','GET'],
-      ['/api/notifications','GET'],['/uploads/photo.png','GET'],['/static/theme.css','GET'],
+      ['/api/notifications','GET'],['/uploads/photo.png','GET'],['/static/lms.css','GET'],
       ['/static/_v/'+'0'.repeat(64)+'/lms.css','GET'],['/static/_v/'+'a'.repeat(64)+'/lms.css','POST']]) {
       const result=await proxy.fetch(new Request('https://public.workers.dev'+path,{method}),env);
       assert.equal(seen.url.href,'https://origin.example.ts.net'+path);

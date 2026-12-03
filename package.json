@@ -1,10 +1,6 @@
 {
   "name": "book-member-maker-assets",
   "private": true,
-  "scripts": {
-    "build:css": "tailwindcss -c tailwind.config.js -i ./assets/tailwind.src.css -o ./static/tailwind.css --minify",
-    "watch:css": "tailwindcss -c tailwind.config.js -i ./assets/tailwind.src.css -o ./static/tailwind.css --watch"
-  },
   "devDependencies": {
     "@tailwindcss/typography": "0.5.16",
     "autoprefixer": "10.4.20",

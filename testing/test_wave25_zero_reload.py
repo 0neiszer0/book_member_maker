@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / 'templates'
 STATIC = ROOT / 'static'
-LEGACY_DIALOG_FILES = {'quill-2-0-3.js', 'doc_view.html', 'doc_edit.html', 'seminar_vote.html', '_header.html'}
+LEGACY_DIALOG_FILES = {'quill-2-0-3.js'}
 ACTION_SCRIPT = "filename='lms_action.js'"
 DIALOG_CALL = re.compile(r'\b(alert|confirm|prompt)\(')
 

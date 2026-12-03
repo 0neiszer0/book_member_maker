@@ -115,19 +115,45 @@ def collect_items(db, now):
     return items, members
 
 
+CHUNK = 100
+
+
+def _chunks(values, size=CHUNK):
+    values = list(values)
+    for offset in range(0, len(values), size):
+        yield values[offset:offset + size]
+
+
 def reconcile(db, items, now):
-    existing = all_rows(db.table('member_inbox').select('id,member_id,event_key,resolved_at').order('id'))
-    indexed = {(r['member_id'], r['event_key']): r for r in existing}
+    columns = 'id,member_id,event_key,resolved_at'
+    # Unresolved rows (candidates for being closed) plus only those resolved rows
+    # whose key is wanted again; historical resolved rows are never scanned.
+    existing = all_rows(db.table('member_inbox').select(columns).is_('resolved_at', 'null').order('id'))
+    desired_keys = sorted({r['event_key'] for r in items})
+    for chunk in _chunks(desired_keys):
+        existing += all_rows(db.table('member_inbox').select(columns).in_('event_key', chunk).order('id'))
+    indexed = {}
+    for row in existing:
+        indexed[(row['member_id'], row['event_key'])] = row
     desired = {(r['member_id'], r['event_key']) for r in items}
+    new_items, reopen_ids, seen = [], [], set()
     for item in items:
-        row = indexed.get((item['member_id'], item['event_key']))
+        key = (item['member_id'], item['event_key'])
+        if key in seen:
+            continue
+        seen.add(key)
+        row = indexed.get(key)
         if row is None:
-            db.table('member_inbox').upsert(item, on_conflict='member_id,event_key', ignore_duplicates=True).execute()
+            new_items.append(item)
         elif row.get('resolved_at'):
-            db.table('member_inbox').update({'resolved_at': None}).eq('id', row['id']).execute()
+            reopen_ids.append(row['id'])
+    for chunk in _chunks(new_items):
+        db.table('member_inbox').upsert(chunk, on_conflict='member_id,event_key', ignore_duplicates=True).execute()
+    for chunk in _chunks(reopen_ids):
+        db.table('member_inbox').update({'resolved_at': None}).in_('id', chunk).execute()
     stale = [r['id'] for key, r in indexed.items() if key not in desired and not r.get('resolved_at')]
-    for offset in range(0, len(stale), 100):
-        db.table('member_inbox').update({'resolved_at': now.isoformat()}).in_('id', stale[offset:offset+100]).execute()
+    for chunk in _chunks(stale):
+        db.table('member_inbox').update({'resolved_at': now.isoformat()}).in_('id', chunk).execute()
 
 
 def deliver(db, members, now, send=None):
@@ -138,9 +164,17 @@ def deliver(db, members, now, send=None):
         send = webpush
     inbox = all_rows(db.table('member_inbox').select('*').is_('resolved_at', 'null').is_('dismissed_at', 'null').is_('read_at', 'null').order('created_at', desc=True).order('id'))
     subscriptions = all_rows(db.table('push_subscriptions').select('*').order('endpoint_hash'))
-    deliveries = all_rows(db.table('push_deliveries').select('*').order('notification_id').order('endpoint_hash'))
-    previous = {(r['notification_id'], r['endpoint_hash']): r for r in deliveries}
     users = {m['id']: m for m in members}
+    if not inbox or not subscriptions:
+        # Nothing to send; still drop subscriptions whose member is gone.
+        for sub in subscriptions:
+            if sub['member_id'] not in users:
+                db.table('push_subscriptions').delete().eq('endpoint_hash', sub['endpoint_hash']).execute()
+        return {'sent': 0, 'failed': 0}
+    deliveries = []
+    for chunk in _chunks([row['id'] for row in inbox]):
+        deliveries += all_rows(db.table('push_deliveries').select('*').in_('notification_id', chunk).order('notification_id').order('endpoint_hash'))
+    previous = {(r['notification_id'], r['endpoint_hash']): r for r in deliveries}
     ops = Operations(db)
     visible = {mid: {r['id'] for r in filter_inbox(db, ops, m, [r for r in inbox if r['member_id']==mid])} for mid,m in users.items()}
     counts = {'sent': 0, 'failed': 0}

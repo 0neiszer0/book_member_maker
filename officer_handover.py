@@ -444,7 +444,7 @@ def init_officer_handover_routes(app, get_db, login_required):
         db = get_db()
         forms = (
             db.table("officer_handover_forms")
-            .select("*")
+            .select("id, share_token, title, term_label, status, created_at")
             .order("created_at", desc=True)
             .execute()
             .data
@@ -452,7 +452,8 @@ def init_officer_handover_routes(app, get_db, login_required):
         )
         responses = (
             db.table("officer_handover_responses")
-            .select("*")
+            .select("id, form_id, role_name, author_name, term_cohort, core_tasks, hardships_and_tips, "
+                    "assets_and_links, common_issues, next_officer_note, created_at")
             .order("created_at")
             .execute()
             .data

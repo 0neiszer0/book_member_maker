@@ -1,4 +1,5 @@
 """Small same-origin wiki surface. No generic proxy or native admin endpoints."""
+import collections
 import difflib
 import hmac
 import os
@@ -151,6 +152,23 @@ def diff_rows(old_text, new_text):
     return rows
 
 
+WIKI_DOC_CACHE_TTL = 60
+WIKI_DOC_CACHE_MAX = 256
+_wiki_gen = [0]
+
+
+def _wiki_db_stamp(db_path):
+    """(mtime_ns, size) of the openNamu DB and its WAL so direct engine edits invalidate cached pages."""
+    stamp = []
+    for path in (str(db_path), str(db_path) + '-wal'):
+        try:
+            stat = os.stat(path)
+            stamp += [stat.st_mtime_ns, stat.st_size]
+        except OSError:
+            stamp += [0, 0]
+    return tuple(stamp)
+
+
 def init_wiki_routes(app, get_db):
     app.config.setdefault('WIKI_ENABLED', os.getenv('WIKI_ENABLED', '').lower() in ('1', 'true'))
     app.config.setdefault('WIKI_UPSTREAM', os.getenv('WIKI_UPSTREAM', 'http://127.0.0.1:5096'))
@@ -162,6 +180,19 @@ def init_wiki_routes(app, get_db):
     # init_wiki_routes call so separate app instances never share entries.
     random_cache = {'lock': threading.Lock(), 'entries': {}}
     RANDOM_CACHE_TTL = 300
+
+    # Read-through cache of rendered documents. Authorization always runs live
+    # before any lookup; the key carries the officer flag, DB stamp and a write
+    # generation so any wiki mutation drops every entry.
+    doc_cache = {'lock': threading.Lock(), 'entries': collections.OrderedDict()}
+
+    def doc_cache_enabled():
+        return (not app.testing) or bool(app.config.get('WIKI_DOC_CACHE_ENABLED'))
+
+    def doc_cache_clear():
+        with doc_cache['lock']:
+            _wiki_gen[0] += 1
+            doc_cache['entries'].clear()
 
     def engine():
         if 'wiki_engine' not in app.extensions:
@@ -271,9 +302,32 @@ def init_wiki_routes(app, get_db):
         if revision is not None and (not revision.isascii() or not revision.isdigit()):
             abort(400)
         backend = engine()
+        key = None
+        if doc_cache_enabled():
+            key = (backend.base_url, str(backend.database), _wiki_db_stamp(backend.database),
+                   is_officer_title(title), bool(g.wiki_access.is_officer), title, revision or 'latest', _wiki_gen[0])
+            now = time.monotonic()
+            with doc_cache['lock']:
+                hit = doc_cache['entries'].get(key)
+                if hit and hit[0] > now:
+                    doc_cache['entries'].move_to_end(key)
+                else:
+                    hit = None
+            if hit:
+                doc, rendered = hit[1], hit[2]
+                return page('document.html', doc=doc, rendered=rendered, revision=revision,
+                            can_edit_doc=can_edit_title(g.wiki_access, title),
+                            officer_doc=is_officer_title(title)), 200 if doc['exists'] else 404
         with backend.user(g.wiki_access.member_id) as client:
             doc = backend.document(client, title, revision)
             rendered = clean_wiki_html(backend.render(client, title, renderable(doc['source']))) if doc['exists'] else ''
+        if key is not None:
+            with doc_cache['lock']:
+                if key[-1] == _wiki_gen[0]:
+                    doc_cache['entries'][key] = (time.monotonic() + WIKI_DOC_CACHE_TTL, doc, rendered)
+                    doc_cache['entries'].move_to_end(key)
+                    while len(doc_cache['entries']) > WIKI_DOC_CACHE_MAX:
+                        doc_cache['entries'].popitem(last=False)
         return page('document.html', doc=doc, rendered=rendered, revision=revision,
                     can_edit_doc=can_edit_title(g.wiki_access, title),
                     officer_doc=is_officer_title(title)), 200 if doc['exists'] else 404
@@ -456,7 +510,10 @@ def init_wiki_routes(app, get_db):
                         notice, status = notice or denied, status if notice else 403
                     else:
                         try:
-                            backend.save(client, title, content, summary or '문서 편집', version)
+                            try:
+                                backend.save(client, title, content, summary or '문서 편집', version)
+                            finally:
+                                doc_cache_clear()
                             return redirect(url_for('wiki.document', title=title), code=303)
                         except EditConflict as exc:
                             notice, status = str(exc), 409

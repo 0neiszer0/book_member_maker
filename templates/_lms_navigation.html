@@ -8,7 +8,7 @@
 <a class="lms-global-item" href="{{ url_for('lms_calendar') }}" {% if ep in ['lms_calendar','club_room'] %}aria-current="page"{% endif %}>{{ icon('calendar') }}<span>캘린더</span></a>
 {% if session.user_role in ['admin','officer'] %}<a class="lms-global-item" href="{{ url_for('admin_dashboard') }}" {% if lms_admin_context|default(false) %}aria-current="page"{% endif %}>{{ icon('settings') }}<span>전체 운영</span></a>{% endif %}
 {% if wiki_enabled %}<a class="lms-global-item" href="{{ wiki_url }}" {% if ep.startswith('wiki.') %}aria-current="page"{% endif %}>{{ icon('document') }}<span>위키</span></a>{% endif %}
-<button type="button" class="lms-global-collapse" aria-label="메뉴 최소화" aria-expanded="true">{{ icon('arrow') }}</button>
+<button type="button" class="lms-global-collapse" aria-label="{{ '메뉴 최대화' if lms_page|default('') == 'wiki' else '메뉴 최소화' }}" aria-expanded="{{ 'false' if lms_page|default('') == 'wiki' else 'true' }}">{{ icon('arrow') }}</button>
 </nav>
 <div class="lms-mobile-backdrop" hidden></div>
 <section class="lms-tray" id="lms-account" aria-labelledby="lms-account-title" hidden>
