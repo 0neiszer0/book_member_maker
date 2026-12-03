@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "revision": "17a185f325505bc5a5c3d651a5bc03b0cd23b70f",
-  "digest": "3204b1f2d796a967745c145246ae6e65d857fcc032bb0fcc3c2fa94898f9ceb7",
-  "prefix": "_v/3204b1f2d796a967745c145246ae6e65d857fcc032bb0fcc3c2fa94898f9ceb7",
+  "revision": "edb7b629c225a8534a8f22f04deb35d881133f9b",
+  "digest": "cf47b4be4163d138cdedf883f0fa4076c75c028e31428c765e5267fa85d038d2",
+  "prefix": "_v/cf47b4be4163d138cdedf883f0fa4076c75c028e31428c765e5267fa85d038d2",
   "files": {
     "app_ui.css": {
       "sha256": "e1d3fb06af5ac44c328e38adc52ebe75d2c8c8eec85a9102f0e51d382370ff9e",
@@ -121,40 +121,40 @@
       "bytes": 11152
     },
     "lms.css": {
-      "sha256": "7588600998548723be1033ab2a65c09aefa998a30c306175caf1df17c7a919d6",
-      "bytes": 48225
+      "sha256": "2e4da2b15fbff3dc8354fd2e3b47823b5a4eb61f1f5ab7284631b63e914ff76c",
+      "bytes": 49325
     },
     "lms_admin_aux.css": {
-      "sha256": "30797126ab2999083eeb4a59867992d56b90dd471843ad91ce7e90760f845d56",
-      "bytes": 5243
+      "sha256": "0d89228874a18a18a9256803a50e52d7d9ef77ccf6ffbe3e7834492d08c7814c",
+      "bytes": 5417
     },
     "lms_archive.css": {
-      "sha256": "baa3b3e71dd2e47a7fac3dd2a77ec3b1359808b00084b09c2eefe055751db112",
-      "bytes": 3802
+      "sha256": "c76da03a1208376f805e753244602ba3cc65daba383bbdb53b53e250cfcfa3b0",
+      "bytes": 3773
     },
     "lms_attendance.css": {
-      "sha256": "d631c4efa7c93724d322bb3139d4d36fe5163e566201f0e2b8c96a1f6482f611",
-      "bytes": 19863
+      "sha256": "ec6dc5cc07dcf25d438269c3b7a77a15cfbd80c86ebb69588627cb28a80b0ecb",
+      "bytes": 20010
     },
     "lms_auth.css": {
-      "sha256": "bb72d4466875ddd95392bdcb516e9dd18470cf67b049b9c1161c6cf6fc282e5d",
-      "bytes": 14932
+      "sha256": "e3b26cb60ef47fc3a91a6032c73cb7b94df0323a1cf3006ded8d0c77869e3d39",
+      "bytes": 14980
     },
     "lms_boards.css": {
-      "sha256": "db4d02f5b554dfe374fa3c94452d6a70d1b1739eb23c69d0802c1529bcaf8194",
-      "bytes": 5202
+      "sha256": "55d55e689ff2760b936fcc4399e54e094e2fc654c859d448ca782e7a83ec1c04",
+      "bytes": 5321
     },
     "lms_calendar.css": {
-      "sha256": "9f9daf0fa73d068d802ea44c3940211b88d011f21390f15aedae7a302853bb76",
-      "bytes": 8288
+      "sha256": "26672867f65d1350c2bc598e3c9ae187364e61ec849fe8e96bf7ce4f671d593c",
+      "bytes": 8370
     },
     "lms_classroom.css": {
-      "sha256": "870f0c1129cf43e741f306ce1df84c3462645582ff186b5d4b397bcd2b1cd1c4",
+      "sha256": "deede88342c28d94fe6ea10cfdebabbc0c6b738cdd8a266cb283c1a5c5663d40",
       "bytes": 4390
     },
     "lms_engagement.css": {
-      "sha256": "5ab25eb5bdd6105a267edea2b1479ac6ab0ba8d39f773285f2c4ba1e46e67f14",
-      "bytes": 6281
+      "sha256": "47a6a117fb8df311c557d81560ea8691acc9954c5c28bde950962f515ca6a444",
+      "bytes": 6393
     },
     "lms_feedback.css": {
       "sha256": "5f40e29fb490cf82098b09a298ba4426caa588aab8338279494b99ecb9a02921",
@@ -169,8 +169,8 @@
       "bytes": 502
     },
     "lms_groups.css": {
-      "sha256": "136cea40a5470958e7a2ff10b49406b0ecde800f03fefa574b58a3402bfe296f",
-      "bytes": 17561
+      "sha256": "1ea4200380a45630b47349189b1d7a81023259b9ac64cee1aa6460eb0902e181",
+      "bytes": 17584
     },
     "lms_improvements.css": {
       "sha256": "8e1101ee9de8b2a60588787196663287ce5911513009fed761d8e30dd3007271",
@@ -181,40 +181,40 @@
       "bytes": 6845
     },
     "lms_navigation.js": {
-      "sha256": "84dd66525d8d8a2ef9b393228237fdc58c95adcddfcc29430f091228490a03b2",
-      "bytes": 4820
+      "sha256": "4800fb01beea320a6e40a3add37edf2d7464db9697397b97ff111a7ec0137f3c",
+      "bytes": 5079
     },
     "lms_operations.css": {
-      "sha256": "ebe592d7ce6c89dcbbdfacb961ff37eee55cda9158f3471eab1b214307d9c186",
-      "bytes": 38473
+      "sha256": "abcade9d2f60ac864f1657671623beaf237ec1b87c49538349e93cee27ca96a9",
+      "bytes": 38654
     },
     "lms_pre_seminar.css": {
-      "sha256": "6a243662241f79436c0cfefd834f6fac0d1fb647b91c8422bfbc729906170425",
-      "bytes": 14659
+      "sha256": "a0dfd33fab39cdb404c81c39e1ab90d76d0b1de7b18ac597b3345d3076e95850",
+      "bytes": 18372
     },
     "lms_records.css": {
-      "sha256": "b40fb37d8c25837639182a5279044b1fd5ea5923ff14d1087e5e83d2a7a7d9a8",
-      "bytes": 28489
+      "sha256": "ad12923ca86abb8b0e3088048b6babfa4276af33eab761a5ac90026b9260f026",
+      "bytes": 28719
     },
     "lms_room.css": {
-      "sha256": "7a4ec45600cb09b160736f1156ed0c8a2f2ce92b7ad1a975d94df49fa2b0b109",
+      "sha256": "f54ca5126f9b800dbf9ca74b095e7b883fc3245d0c01063f3e2bfc7f412de317",
       "bytes": 15710
     },
     "lms_term_membership.css": {
-      "sha256": "5419cb73ffd78b27acd5ed36ae1cb91fc3bdd46b9c749a26016911a306b8f1dc",
-      "bytes": 2235
+      "sha256": "4643a864011549e797d806acbf8fee6897e3dab2c6d64e5bba5f4ed765ef5a5a",
+      "bytes": 2249
     },
     "lms_topics.css": {
       "sha256": "c77c6a00cefe0e101e4e1d383d2217b7923b44378e7d685bc9a803d9edec6f8b",
       "bytes": 7931
     },
     "lms_ui_tokens.css": {
-      "sha256": "b54af7d6688ebfa04889bc8e91ed5c2860acf8af96213ec3f9a336183ede211c",
-      "bytes": 9383
+      "sha256": "ed7c01621e7eb6c662e8f1a1f5158e2afc57330b262ba135b219d6572d4da231",
+      "bytes": 9892
     },
     "lms_wiki.css": {
-      "sha256": "b64f20ffa35b5c1fb480ae2aa7dd65a8fb8ee8130c864a8c2b23b78c5fb15f2d",
-      "bytes": 7829
+      "sha256": "2f12693b43bc29446e5b04976cb14a1be68604f0ecb88ee08476d9cebeaf793c",
+      "bytes": 7968
     },
     "member_notifications.js": {
       "sha256": "3819630a8adad9009ae9a0b9282e5060783f69d89089d18856e28605f1c44bd4",
@@ -237,8 +237,8 @@
       "bytes": 2747
     },
     "pre_seminar_editor.css": {
-      "sha256": "d8558d5ba55ecd578e19b011d5b7a34adabcf8b42b97f58356b037cdc99344ef",
-      "bytes": 22510
+      "sha256": "7d680597ae4e056000b1a49a9944f2dbbbfaf064ca4b8a6ac7a972fa142391e6",
+      "bytes": 22757
     },
     "pre_seminar_editor.js": {
       "sha256": "8126eb5769a08662f352c8d0cda75f1ae5f4713cc31ab0d3517fd45869178ed2",
@@ -249,16 +249,16 @@
       "bytes": 12722
     },
     "pre_seminar_reader.js": {
-      "sha256": "956fedb44a2c5e7fd33684e8336a42eebe651fc3fa920a6bcd60b64c61e42972",
-      "bytes": 2357
+      "sha256": "4cebcf43302379de204c040f1cda1c41c666a984cf2fc75211ed3efb4eb3dae2",
+      "bytes": 6985
     },
     "public_landing.css": {
-      "sha256": "be7f91776aecfe49b21e575191b4b83da7588c92e174449c1a97112773e1ea95",
-      "bytes": 6371
+      "sha256": "a3675f61adb49172c373cc3efd090af64143a1244382978396a1083d9eec3c69",
+      "bytes": 6667
     },
     "quick_search.css": {
-      "sha256": "42475911403ee88136619e240b3684e9940fd0ad90ef274927210a98a0e824c7",
-      "bytes": 4841
+      "sha256": "f9191b2ef7bd4ffa211deca679f341e5a51a43b0132744e2cb975e164e8b7508",
+      "bytes": 4843
     },
     "quick_search.js": {
       "sha256": "da029d52cc174ed1e9fdfa70c0ab50d01c7030a2503c81c2bafafeb57d4bd55e",
@@ -301,8 +301,8 @@
       "bytes": 1807
     },
     "wiki_editor.css": {
-      "sha256": "081be48c95b3556b83a1f99bb71647001e9700816472c98a68b69f306b120241",
-      "bytes": 18968
+      "sha256": "dcb28a44f1db43c5279e7509408001fe94429eed0cdab73563c37098941d9687",
+      "bytes": 19161
     },
     "wiki_editor.js": {
       "sha256": "5747c55d03a0f5550e0f5df11fefdb9c0f9d3ae950165ebdfbc877ef3ddd0dfd",
@@ -348,6 +348,7 @@
     "1e1caed3acb3eb5410e87fed0f8f8bc106fe582d",
     "8610b17d42a9fa6478a91be1d73f46db8e2dff20",
     "7c92f9b200ca91ac249b4dd1936e7aca6030ea4f",
-    "f9468246927e1e04b7c71eaa9ab9d8049ca69053"
+    "f9468246927e1e04b7c71eaa9ab9d8049ca69053",
+    "17a185f325505bc5a5c3d651a5bc03b0cd23b70f"
   ]
 }
