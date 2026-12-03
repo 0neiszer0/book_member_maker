@@ -82,13 +82,12 @@ class QuickSearchAndHandoverTests(unittest.TestCase):
 
     def _extract_quick_search_items(self, html):
         self.assertIn("data-lms-quick-search", html)
-        match = re.search(
-            r'<script id="lms-quick-search-items" type="application/json">(.*?)</script>',
-            html,
-            re.S,
-        )
-        self.assertIsNotNone(match)
-        return json.loads(match.group(1))
+        self.assertNotIn("lms-quick-search-items", html)
+        self.assertIn('<meta name="lms-qs-catalog" content="/api/quick-search/catalog">', html)
+        response = self.client.get("/api/quick-search/catalog")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store, max-age=0")
+        return response.get_json()["items"]
 
     def _public_csrf(self, path):
         html = self.client.get(path).get_data(as_text=True)
@@ -106,7 +105,7 @@ class QuickSearchAndHandoverTests(unittest.TestCase):
                 self.assertIn('class="auth-brand"', html)
                 self.assertNotIn('id="lms-global"', html)
                 self.assertNotIn("data-lms-quick-search", html)
-                self.assertNotIn('id="lms-quick-search-items"', html)
+                self.assertNotIn("lms-qs-catalog", html)
                 self.assertNotIn("quick_search.js", html)
                 self.assertNotIn("quick_search.css", html)
 

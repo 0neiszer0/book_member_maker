@@ -1,13 +1,91 @@
 (() => {
   const dataEl = document.getElementById('lms-quick-search-items');
-  if (!dataEl) return;
+  const metaEl = document.querySelector('meta[name="lms-qs-catalog"]');
+  if (!dataEl && !metaEl) return;
 
+  const RECENT_KEY = 'knu_read_qs_recent_v1';
+  const RECENT_MAX = 5;
   let allItems = [];
-  try {
-    const parsed = JSON.parse(dataEl.textContent || '[]');
-    if (Array.isArray(parsed)) allItems = parsed;
-  } catch {
-    allItems = [];
+  let quickActions = [];
+  let catalogState = dataEl ? 'ready' : 'idle';
+  let catalogPromise = null;
+  let catalogScope = dataEl && dataEl.dataset.scope === 'public' ? 'public' : 'member';
+  if (dataEl) {
+    try {
+      const parsed = JSON.parse(dataEl.textContent || '[]');
+      if (Array.isArray(parsed)) allItems = parsed;
+    } catch {
+      allItems = [];
+    }
+  }
+
+  function sameOriginPath(url) {
+    try {
+      const parsed = new URL(String(url || ''), window.location.origin);
+      if (parsed.origin !== window.location.origin) return '';
+      return parsed.pathname + parsed.search + parsed.hash;
+    } catch {
+      return '';
+    }
+  }
+
+  function readRecent() {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]');
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set();
+      const out = [];
+      for (const entry of parsed) {
+        const url = sameOriginPath(entry && entry.url);
+        const title = String((entry && entry.title) || '').slice(0, 120);
+        if (!url || !title || seen.has(url)) continue;
+        seen.add(url);
+        out.push({ title, url, group: String(entry.group || '').slice(0, 20), ts: Number(entry.ts) || 0 });
+        if (out.length === RECENT_MAX) break;
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  function recordRecent(item) {
+    const url = sameOriginPath(item && item.url);
+    if (!url || !item.title) return;
+    try {
+      const next = [{ title: String(item.title).slice(0, 120), url, group: String(item.group || '').slice(0, 20), ts: Date.now() }]
+        .concat(readRecent().filter((entry) => entry.url !== url))
+        .slice(0, RECENT_MAX);
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    } catch {
+      // Storage may be blocked (private mode); recents are optional.
+    }
+  }
+
+  function loadCatalog() {
+    if (catalogState === 'ready') return Promise.resolve();
+    if (catalogPromise) return catalogPromise;
+    if (!metaEl) return Promise.resolve();
+    catalogState = 'loading';
+    catalogPromise = fetch(metaEl.content, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then((response) => {
+        if (!response.ok) throw new Error('catalog ' + response.status);
+        return response.json();
+      })
+      .then((data) => {
+        allItems = Array.isArray(data.items) ? data.items : [];
+        catalogScope = data.scope === 'public' ? 'public' : 'member';
+        quickActions = Array.isArray(data.quick_actions) ? data.quick_actions : [];
+        catalogState = 'ready';
+      })
+      .catch(() => {
+        catalogState = 'error';
+      })
+      .finally(() => {
+        catalogPromise = null;
+        if (dialog && dialog.open) renderResults(input.value.trim());
+      });
+    return catalogPromise;
   }
 
   let dialog = null;
@@ -15,7 +93,8 @@
   let list = null;
   let emptyEl = null;
   let countEl = null;
-  let filtered = allItems.slice();
+  let filtered = [];
+  let retryBtn = null;
   let remote = [];
   let timer;
   let controller;
@@ -85,6 +164,17 @@
     emptyEl.textContent = '검색 결과가 없습니다. 다른 키워드를 입력해보세요.';
     emptyEl.hidden = true;
 
+    retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'lms-qs-retry';
+    retryBtn.textContent = '메뉴를 불러오지 못했어요. 다시 시도';
+    retryBtn.hidden = true;
+    retryBtn.addEventListener('click', () => {
+      catalogState = 'idle';
+      loadCatalog();
+      renderResults(input.value.trim());
+    });
+
     const foot = document.createElement('div');
     foot.className = 'lms-qs-foot';
     const keysHint = document.createElement('span');
@@ -93,7 +183,7 @@
     countEl.setAttribute('role', 'status');
     foot.append(keysHint, countEl);
 
-    dialog.append(head, list, emptyEl, foot);
+    dialog.append(head, list, emptyEl, retryBtn, foot);
     document.body.appendChild(dialog);
 
     dialog.addEventListener('click', (e) => {
@@ -121,6 +211,7 @@
         if (filtered.length && filtered[activeIndex] && filtered[activeIndex].url) {
           e.preventDefault();
           const targetUrl = filtered[activeIndex].url;
+          recordRecent(filtered[activeIndex]);
           closePalette();
           window.location.assign(targetUrl);
         }
@@ -170,7 +261,7 @@
     timer = setTimeout(async () => {
       try {
         const params = new URLSearchParams({ q: query });
-        if (dataEl.dataset.scope === 'public') params.set('scope', 'public');
+        if (catalogScope === 'public') params.set('scope', 'public');
         const response = await fetch('/api/search?' + params, { signal: pending.signal });
         if (response.ok) {
           const data = await response.json();
@@ -190,7 +281,10 @@
   function renderResults(query) {
     const tokens = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!tokens.length) {
-      filtered = allItems.slice();
+      const tag = (list_, section) => list_.map((item) => ({ ...item, group: item.group || '메뉴', _section: section }));
+      const recent = tag(readRecent(), '최근 방문');
+      const actions = tag(quickActions.map((a) => ({ ...a, group: '빠른 작업' })), '빠른 작업');
+      filtered = recent.concat(actions, tag(allItems, ''));
     } else {
       filtered = allItems
         .map((item, idx) => ({ item, idx, score: scoreItem(item, tokens) }))
@@ -207,11 +301,26 @@
     filtered = filtered.map(item => ({ ...item, group: item.group || '메뉴' })).concat(...groups.values());
     activeIndex = 0;
     list.replaceChildren();
-    emptyEl.hidden = loading || filtered.length > 0;
+    const catalogLoading = catalogState === 'loading' || catalogState === 'idle';
+    const catalogFailed = catalogState === 'error';
+    emptyEl.hidden = loading || catalogLoading || (catalogFailed && !filtered.length) || filtered.length > 0;
+    retryBtn.hidden = !catalogFailed;
     list.hidden = filtered.length === 0;
-    if (countEl) countEl.textContent = loading ? '검색 중…' : `${filtered.length}개 결과`;
+    if (countEl) {
+      countEl.textContent = loading ? '검색 중…'
+        : (catalogLoading && !filtered.length) ? '메뉴 불러오는 중…' : `${filtered.length}개 결과`;
+    }
 
+    let lastSection = null;
     filtered.forEach((item, index) => {
+      if (item._section && item._section !== lastSection) {
+        const heading = document.createElement('li');
+        heading.setAttribute('role', 'presentation');
+        heading.className = 'lms-qs-section';
+        heading.textContent = item._section;
+        list.append(heading);
+      }
+      lastSection = item._section || null;
       const li = document.createElement('li');
       li.setAttribute('role', 'none');
 
@@ -257,6 +366,7 @@
         if (activeIndex !== index) moveSelection(index);
       });
       link.addEventListener('click', () => {
+        recordRecent(item);
         closePalette();
       });
 
@@ -285,6 +395,7 @@
     const dlg = ensureDialog();
     lastTrigger = trigger || document.activeElement;
     input.value = '';
+    loadCatalog();
     search('');
     if (!dlg.open) {
       if (typeof dlg.showModal === 'function') {
@@ -315,6 +426,12 @@
     if (!trigger) return;
     e.preventDefault();
     openPalette(trigger);
+  });
+
+  ['focusin', 'pointerover', 'touchstart'].forEach((type) => {
+    document.addEventListener(type, (e) => {
+      if (e.target && e.target.closest && e.target.closest('[data-lms-quick-search]')) loadCatalog();
+    }, { passive: true, once: false });
   });
 
   document.addEventListener('keydown', (e) => {

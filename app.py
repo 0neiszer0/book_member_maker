@@ -1127,6 +1127,24 @@ def profile_detail_page(member_id):
 
 # ==============================================================================
 # <editor-fold desc="4. 관리자 (Admin) 전용 기능">
+def _admin_queue_counts(overview):
+    """Live work queues for the admin home; every source fails to 0 on its own."""
+    def count_rows(table, columns, apply_filter):
+        try:
+            return len(apply_filter(supabase.table(table).select(columns)).execute().data or [])
+        except Exception:
+            app.logger.warning('Admin queue source unavailable: %s', table, exc_info=True)
+            return 0
+    overview = overview or {}
+    return {
+        'pending_approvals': count_rows(
+            'notifications', 'id', lambda q: q.eq('status', 'pending').in_('type', ['new_user_request', 'account_link_request'])),
+        'open_bug_reports': count_rows('bug_reports', 'id', lambda q: q.in_('status', ['new', 'reviewing'])),
+        'pending_attendance': len(overview.get('pending_attendance') or []),
+        'unfinished_tasks': sum(1 for task in overview.get('tasks') or [] if not task.get('done')),
+    }
+
+
 # --- 4.1. 관리자 대시보드 및 이벤트 관리 ---
 @app.route('/admin/dashboard')
 @login_required(role="admin")
@@ -1175,8 +1193,10 @@ def admin_dashboard():
         seminar_terms = []
         latest_history = None
 
+    admin_queues = _admin_queue_counts(overview)
     return render_template(
         'admin_overview.html',
+        admin_queues=admin_queues,
         member_count=member_count,
         meeting_date=next_monday,
         topic_events=topic_events,

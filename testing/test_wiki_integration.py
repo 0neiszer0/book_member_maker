@@ -425,9 +425,13 @@ class OfficerNavTests(OfficerRouteTests):
         self.fail('no page with the global navigation rendered')
 
     def quick_search_urls(self, html):
-        import json, re
-        match = re.search(r'<script id="lms-quick-search-items" type="application/json">(.*?)</script>', html, re.S)
-        return {item['url'] for item in json.loads(match.group(1))} if match else set()
+        self.assertNotIn('lms-quick-search-items', html)
+        if 'name="lms-qs-catalog"' not in html:
+            return set()
+        self.module.app.extensions['officer_wiki_nav_cache'].clear()
+        response = self.client.get('/api/quick-search/catalog')
+        self.assertEqual(response.status_code, 200)
+        return {item['url'] for item in response.get_json()['items']}
 
     def test_officer_sees_officer_wiki_link(self):
         self.login(3)

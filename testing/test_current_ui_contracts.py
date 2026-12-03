@@ -189,7 +189,7 @@ class CurrentUiContractsTest(unittest.TestCase):
             self.assertIn("마지막 세미나 날짜", source)
 
     def test_retired_seminar_vote_share_link_ui_is_removed(self):
-        dashboard = self.read("templates/admin_dashboard.html")
+        dashboard = self.read("templates/admin_overview.html")
         term = self.read("templates/admin_seminar_term.html")
         app_source = self.read("app.py")
         self.assertNotIn("copySeminarLink", dashboard)
@@ -240,7 +240,7 @@ class CurrentUiContractsTest(unittest.TestCase):
         self.assertNotIn("<span>운영진 위키</span>", nav)
         self.assertNotIn("<span>이용안내</span>", nav)
         for dark_free_template in (
-            "templates/admin_dashboard.html",
+            "templates/admin_overview.html",
             "templates/admin_special_events.html",
             "templates/admin_special_event_detail.html",
             "templates/admin_seminar_rooms.html",

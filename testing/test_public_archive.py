@@ -58,13 +58,12 @@ class PublicArchiveAndPreSeminarTests(unittest.TestCase):
             )
 
     def _extract_quick_search_urls(self, html: str) -> set[str]:
-        match = re.search(
-            r'<script id="lms-quick-search-items" type="application/json">(.*?)</script>',
-            html,
-            re.S,
-        )
-        self.assertIsNotNone(match)
-        return {item["url"] for item in json.loads(match.group(1))}
+        self.assertNotIn("lms-quick-search-items", html)
+        self.assertIn('<meta name="lms-qs-catalog" content="/api/quick-search/catalog">', html)
+        response = self.client.get("/api/quick-search/catalog")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store, max-age=0")
+        return {item["url"] for item in response.get_json()["items"]}
 
     # --- 1. Snapshot Data Integrity & Strict Automated PII Scan ---
 

@@ -2,19 +2,40 @@
   const form = document.querySelector('.lms-board-form'); if (!form) return;
   const content = document.getElementById('post-content'), format = document.getElementById('content-format');
   const editor = document.getElementById('post-editor'), count = document.getElementById('post-count');
-  let quill;
-  if (window.Quill) {
+  const toolbar = document.getElementById('post-toolbar');
+  let quill, quillLoading = null;
+  function mountQuill() {
+    const hadFocus = document.activeElement === content;
     quill = new Quill(editor, {theme:'snow', formats:['bold','italic','underline','strike','header','list','blockquote','link'],
       modules:{toolbar:'#post-toolbar'}});
     if (format.value === 'html') quill.clipboard.dangerouslyPasteHTML(content.value);
     else quill.setText(content.value);
-    content.hidden = true; content.required = false; editor.hidden = false; format.value = 'html';
+    content.hidden = true; content.required = false; editor.hidden = false; toolbar.hidden = false; format.value = 'html';
     quill.root.setAttribute('aria-label','본문'); quill.root.setAttribute('role','textbox'); quill.root.setAttribute('aria-multiline','true');
     quill.on('text-change', () => {content.value = quill.getSemanticHTML(); count.textContent = `${Math.max(0,quill.getLength()-1).toLocaleString()}자`;});
     document.querySelectorAll('#post-toolbar button').forEach(button => button.title = button.getAttribute('aria-label'));
     document.getElementById('post-undo').onclick = () => quill.history.undo();
     document.getElementById('post-redo').onclick = () => quill.history.redo();
-  } else document.getElementById('post-toolbar').hidden = true;
+    if (hadFocus) quill.setSelection(quill.getLength(), 0);
+  }
+  // Quill (~200 KB) loads on demand; the textarea works as plain text until then.
+  function loadQuill() {
+    if (quill) return Promise.resolve();
+    if (quillLoading) return quillLoading;
+    quillLoading = new Promise((resolve, reject) => {
+      if (window.Quill) return resolve();
+      const src = form.dataset.quillSrc; if (!src) return reject(new Error('no quill src'));
+      const script = document.createElement('script'); script.src = src;
+      script.onload = () => resolve(); script.onerror = () => reject(new Error('quill load failed'));
+      document.head.append(script);
+    }).then(() => { if (!quill) mountQuill(); }).catch(() => {}).finally(() => { quillLoading = null; });
+    return quillLoading;
+  }
+  toolbar.hidden = true;
+  [content, toolbar].forEach(el => ['focus','pointerdown'].forEach(type => el.addEventListener(type, loadQuill, {once: true, capture: true})));
+  if (format.value === 'html') loadQuill();
+  else if (window.requestIdleCallback) requestIdleCallback(loadQuill, {timeout: 1200});
+  else setTimeout(loadQuill, 1200);
   form.addEventListener('submit', e => {
     if (quill) content.value = quill.getSemanticHTML();
     if ((quill && !quill.getText().trim()) || content.value.length > 50000) {

@@ -52,6 +52,15 @@
     </div>
   </div>
 
+  {% set _q = admin_queues|default({}) %}
+  <nav class="ui-queue-grid" aria-labelledby="op-queue-title">
+    <h2 id="op-queue-title" class="ui-queue-title">실시간 처리 대기 큐</h2>
+    <a class="ui-queue-item{% if _q.pending_approvals %} has-work{% endif %}" href="{{ url_for('records_members') }}"><span>가입·연결 승인 대기</span><strong>{{ _q.pending_approvals|default(0) }}건</strong></a>
+    <a class="ui-queue-item{% if _q.open_bug_reports %} has-work{% endif %}" href="{{ url_for('admin_bug_reports') }}"><span>미처리 버그·개선 제보</span><strong>{{ _q.open_bug_reports|default(0) }}건</strong></a>
+    <a class="ui-queue-item{% if _q.pending_attendance %} has-work{% endif %}" href="{{ url_for('admin_seminars') }}"><span>출석 미확정 세미나</span><strong>{{ _q.pending_attendance|default(0) }}건</strong></a>
+    <a class="ui-queue-item{% if _q.unfinished_tasks %} has-work{% endif %}" href="#operations-current-title"><span>이번 주 미완료 준비 작업</span><strong>{{ _q.unfinished_tasks|default(0) }}건</strong></a>
+  </nav>
+
   {% if overview %}
   <section class="operations-current" aria-labelledby="operations-current-title">
     <div class="operations-pickers">

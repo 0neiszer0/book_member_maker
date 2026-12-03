@@ -6,7 +6,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='lms_archive.css') }}">
 {% endblock %}
 {% block content %}
-<div class="arc-shell">
+{% set _full_catalog = not selected_semester and not query %}
+<div class="arc-shell"{% if _full_catalog %} data-full-catalog="1"{% endif %}>
   <section class="arc-hero">
     <div class="arc-hero-top">
       <div>
@@ -22,11 +23,11 @@
 
   <section class="arc-controls" aria-label="커리큘럼 필터 및 검색">
     <nav class="arc-tabs" aria-label="학기별 커리큘럼">
-      <a class="arc-tab" href="{{ url_for('public_archive', q=query or None) }}" {% if not selected_semester %}aria-current="page"{% endif %}>
+      <a class="arc-tab" data-semester="" href="{{ url_for('public_archive', q=query or None) }}" {% if not selected_semester %}aria-current="page"{% endif %}>
         전체 <span class="arc-tab-count">({{ total_books }})</span>
       </a>
       {% for sem in semesters %}
-      <a class="arc-tab" href="{{ url_for('public_archive', semester=sem.id, q=query or None) }}" {% if selected_semester == sem.id %}aria-current="page"{% endif %}>
+      <a class="arc-tab" data-semester="{{ sem.id }}" href="{{ url_for('public_archive', semester=sem.id, q=query or None) }}" {% if selected_semester == sem.id %}aria-current="page"{% endif %}>
         {{ sem.label }} <span class="arc-tab-count">({{ sem.count }})</span>
       </a>
       {% endfor %}
@@ -51,7 +52,7 @@
   {% if books %}
   <section class="arc-grid" aria-label="커리큘럼 도서 목록">
     {% for book in books %}
-    <a class="arc-card" href="{{ url_for('public_archive_book', slug=book.slug) }}" data-public-speculation>
+    <a class="arc-card" href="{{ url_for('public_archive_book', slug=book.slug) }}" data-public-speculation data-semester="{{ book.semester }}" data-search="{{ ([book.title, book.author, book.genre, book.semester, book.semester_label, book.date, book.status_note]|select|join(' '))|lower }}">
       <div>
         <div class="arc-card-head">
           <span class="arc-sem-pill">{{ book.semester_label }}</span>
@@ -81,6 +82,9 @@
     조건에 맞는 커리큘럼 도서를 찾지 못했습니다. 다른 검색어나 학기를 선택해보세요.
   </section>
   {% endif %}
+
+  {% if _full_catalog %}<section class="lms-alert" id="arc-empty-client" role="status" hidden>조건에 맞는 커리큘럼 도서를 찾지 못했습니다. 다른 검색어나 학기를 선택해보세요.</section>
+  <script defer src="{{ url_for('static', filename='public_archive_filter.js') }}"></script>{% endif %}
 
   {% if special_programs %}
   <section class="arc-programs" aria-labelledby="arc-programs-title">

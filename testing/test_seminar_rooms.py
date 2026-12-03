@@ -110,7 +110,7 @@ class SeminarRoomNavigationTests(unittest.TestCase):
 
     def test_admin_overview_has_reservation_shortcut(self):
         tabs = (ROOT / 'templates' / '_admin_activities_tabs.html').read_text(encoding='utf-8')
-        base = (ROOT / 'templates' / 'lms_base.html').read_text(encoding='utf-8')
+        base = (ROOT / 'quick_search_catalog.py').read_text(encoding='utf-8')
         self.assertIn("url_for('admin_seminar_rooms')", tabs)
         self.assertIn('세미나실 예약', tabs)
         self.assertIn("url_for('admin_seminar_rooms')", base)

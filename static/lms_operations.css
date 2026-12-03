@@ -428,3 +428,12 @@
 .lms-operations .op-week-completed{opacity:.92}
 .lms-operations .op-pill-done{border-radius:999px;padding:4px 12px;white-space:nowrap;font-size:12px;font-weight:700;background:#ecf7f0;border-color:#a9d9bd;color:#256d44}
 @media (pointer: coarse), (max-width: 1024px){.lms-operations :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select,textarea){font-size:16px}}
+
+.lms-operations .ui-queue-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 20px}
+.lms-operations .ui-queue-title{grid-column:1/-1;margin:0;font-size:14px;font-weight:700;color:var(--ui-ink-muted,#56616a)}
+.lms-operations .ui-queue-item{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:10px 14px;border:1px solid var(--ui-border,#d8dcdf);border-radius:var(--ui-radius-md,6px);background:var(--ui-surface,#fff);color:var(--ui-ink,#2d3b45);text-decoration:none}
+.lms-operations .ui-queue-item span{font-size:13px;color:var(--ui-ink-muted,#56616a)}
+.lms-operations .ui-queue-item strong{font-size:18px;font-weight:700}
+.lms-operations .ui-queue-item.has-work strong{color:var(--ui-accent,#d20f17)}
+.lms-operations .ui-queue-item:hover{background:var(--ui-bg,#f5f7f8);border-color:var(--ui-border-strong,#c7cdd1)}
+@media (max-width:767px){.lms-operations .ui-queue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

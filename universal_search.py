@@ -182,3 +182,18 @@ def init_universal_search(app, get_db):
         response.headers["Cache-Control"] = "private, no-store, max-age=0" if authenticated else "public, max-age=30"
         response.vary.add("Cookie")
         return response
+
+    @app.get("/api/quick-search/catalog")
+    def quick_search_catalog():
+        from quick_search_catalog import build_catalog
+        authenticated = bool(session.get("user_id") and session.get("user_role"))
+        role = _role(get_db()) if authenticated else None
+        ctx = {}
+        app.update_template_context(ctx)
+        items, actions = build_catalog(role, ctx, preview=bool(session.get("member_preview")))
+        response = jsonify(items=items, quick_actions=actions,
+                           scope="public" if role is None else "member")
+        response.headers["Cache-Control"] = (
+            "private, no-store, max-age=0" if authenticated else "public, max-age=300")
+        response.vary.add("Cookie")
+        return response
