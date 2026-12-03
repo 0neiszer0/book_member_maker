@@ -201,10 +201,14 @@ class PwaRouteTests(Wave24Base):
         self.assertIn("ETag", r.headers)
         self.assertNotIn("Set-Cookie", r.headers)
         etag = r.headers["ETag"]
-        r2 = self.client.get("/push-worker.js", headers={"If-None-Match": etag})
-        self.assertEqual(r2.status_code, 304)
-        self.assertEqual(r2.headers["Cache-Control"], "no-cache")
-        self.assertNotIn("Set-Cookie", r2.headers)
+        for validator in (etag, f'W/{etag}', f'"other", W/{etag}', '*'):
+            with self.subTest(validator=validator):
+                r2 = self.client.get("/push-worker.js", headers={"If-None-Match": validator})
+                self.assertEqual(r2.status_code, 304)
+                self.assertEqual(r2.headers["ETag"], etag)
+                self.assertEqual(r2.headers["Cache-Control"], "no-cache")
+                self.assertEqual(r2.headers["Service-Worker-Allowed"], "/")
+                self.assertNotIn("Set-Cookie", r2.headers)
 
     def test_manifest_has_id_shortcuts_and_icons(self):
         data = self.client.get("/manifest.webmanifest").get_json()

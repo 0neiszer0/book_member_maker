@@ -171,15 +171,14 @@ def init_member_notifications(app, get_db, login_required):
         path = os.path.join(app.root_path, 'push-worker.js')
         with open(path, 'rb') as fh:
             body = fh.read()
-        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
-        if request.headers.get('If-None-Match') == etag:
-            response = make_response('')
-            response.status_code = 304
-            response.headers['Cache-Control'] = 'no-cache'
-            response.headers['Service-Worker-Allowed'] = '/'
-            return response
-        response = make_response(body)
-        response.mimetype = 'application/javascript'
+        etag_value = hashlib.sha256(body).hexdigest()
+        etag = f'"{etag_value}"'
+        validators = request.if_none_match
+        if validators.contains(etag_value) or validators.contains_weak(etag_value):
+            response = make_response('', 304)
+        else:
+            response = make_response(body)
+            response.mimetype = 'application/javascript'
         response.headers['ETag'] = etag
         response.headers['Cache-Control'] = 'no-cache'
         response.headers['Service-Worker-Allowed'] = '/'

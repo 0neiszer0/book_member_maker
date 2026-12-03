@@ -1,5 +1,5 @@
 'use strict';
-// Push only. No fetch handler or offline cache of member pages.
+// Push notifications + offline fallback + immutable static cache. Never caches member HTML or APIs.
 self.addEventListener('push', event => {
   let data = {}; try { data = event.data.json(); } catch (_) {}
   const url = new URL(typeof data.url === 'string' ? data.url : '/notifications', self.location.origin);
@@ -52,8 +52,12 @@ self.addEventListener('fetch', event => {
       if (cached) return cached;
       const net = await fetch(event.request);
       if (net && net.ok && net.type === 'basic' && !net.headers.has('Set-Cookie')) {
-        const cache = await caches.open(CACHE_NAME);
-        cache.put(event.request, net.clone());
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(event.request, net.clone());
+        } catch (_) {
+          // A storage failure must not discard the network response.
+        }
       }
       return net;
     })());
